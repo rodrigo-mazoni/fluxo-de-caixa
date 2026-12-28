@@ -2,6 +2,8 @@
 
 Controle de lançamentos (débitos e créditos) de um comerciante e relatório do saldo diário consolidado.
 
+O projeto roda inteiro na sua máquina, com Docker. Não depende de nenhuma nuvem nem de conta externa.
+
 São dois serviços independentes. O de **lançamentos** grava o fato financeiro; o de **consolidado** mantém o saldo por dia a partir dos eventos do primeiro. Eles só se comunicam por eventos, então a queda do consolidado não afeta o registro de lançamentos.
 
 ```mermaid
@@ -26,10 +28,10 @@ flowchart LR
 
 ## Rodar localmente
 
-Requer Docker com Compose e cerca de 4 GB de memória livre. Java e Maven não são necessários para esta parte.
+Requer Docker com Compose, cerca de 3 GB de memória livre no Docker e 6 GB de disco na primeira vez. Java e Maven não são necessários para esta parte. No Windows, rode os scripts `.sh` no Git Bash.
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 ./scripts/demo.sh
 ```
 
@@ -39,7 +41,9 @@ A demonstração registra lançamentos, derruba o consolidado, continua lançand
 |---|---|
 | Lançamentos | http://localhost:8081 |
 | Consolidado | http://localhost:8082 |
-| Keycloak (emissor de tokens) | http://localhost:8080 |
+| Keycloak (emissor de tokens) | http://localhost:8180 |
+
+Se alguma porta estiver ocupada, crie um arquivo `.env` com `PORTA_LANCAMENTOS`, `PORTA_CONSOLIDADO`, `PORTA_KEYCLOAK` ou `PORTA_GRAFANA`.
 
 Para acrescentar métricas, painel e rastros:
 
@@ -47,14 +51,20 @@ Para acrescentar métricas, painel e rastros:
 docker compose -f docker-compose.yml -f docker-compose.observabilidade.yml up -d --build
 ```
 
-O painel fica em http://localhost:3000, os rastros em http://localhost:16686 e os alertas em http://localhost:9090/alerts.
+O painel fica em http://localhost:3001, os rastros em http://localhost:16686 e os alertas em http://localhost:9090/alerts.
 
-Para encerrar e apagar os dados: `docker compose down -v`.
+No dia a dia:
+
+| Ação | Comando |
+|---|---|
+| Parar, mantendo os dados | `docker compose down` |
+| Ligar de novo | `docker compose up -d --wait` |
+| Parar e **apagar todos os dados** | `docker compose down -v` |
 
 ## Usar a API
 
 ```bash
-TOKEN=$(curl -s http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/token \
+TOKEN=$(curl -s http://localhost:8180/realms/fluxo-caixa/protocol/openid-connect/token \
   -d grant_type=client_credentials -d client_id=loja-a -d client_secret=loja-a-segredo-local \
   | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
 
@@ -78,8 +88,8 @@ curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization
 ## Testes
 
 ```bash
-mvn test      # unitários e de arquitetura; requer Java 21 e Maven
-mvn verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
+./mvnw test      # unitários e de arquitetura; requer só o Java 21
+./mvnw verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
 
 docker compose --profile carga run --rm carga              # 50 req/s por 3 minutos
 docker compose run --rm conciliacao                        # confere os dois bancos entre si
@@ -95,8 +105,7 @@ docker compose run --rm conciliacao                        # confere os dois ban
 ```
 lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
-infra/azure/            infraestrutura de produção em Bicep
-infra/                  Keycloak, Prometheus e Grafana locais
+infra/                  Keycloak, Prometheus e Grafana
 scripts/                demonstração, conciliação e teste de carga
 ```
 

@@ -3,7 +3,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 
-const AUTENTICACAO = __ENV.AUTENTICACAO || 'http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/token';
+const AUTENTICACAO = __ENV.AUTENTICACAO || 'http://localhost:8180/realms/fluxo-caixa/protocol/openid-connect/token';
 const CONSOLIDADO = __ENV.CONSOLIDADO || 'http://localhost:8082';
 
 export const options = {

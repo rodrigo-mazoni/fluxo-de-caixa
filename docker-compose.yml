@@ -1,24 +1,41 @@
-# Ambiente local. As senhas daqui são de demonstração; em produção vêm do Key Vault.
+# Ambiente completo, feito para rodar só nesta máquina: todas as portas escutam apenas em 127.0.0.1.
+# Portas ocupadas? Crie um arquivo .env com, por exemplo, PORTA_KEYCLOAK=8280.
+# Os dados ficam em volumes: "docker compose down" preserva, "docker compose down -v" apaga.
 name: fluxo-de-caixa
+
+x-padrao: &padrao
+  # Religa após uma falha, mas não sobe sozinho quando o Docker inicia.
+  restart: on-failure:5
 
 services:
   db-lancamentos:
+    <<: *padrao
     image: postgres:17-alpine
+    mem_limit: 192m
+    volumes: ["dados-lancamentos:/var/lib/postgresql/data"]
     environment: { POSTGRES_DB: lancamentos, POSTGRES_USER: lancamentos, POSTGRES_PASSWORD: lancamentos }
     ports: ["127.0.0.1:5433:5432"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U lancamentos"], interval: 3s, retries: 20 }
 
   # Banco próprio: a queda ou a sobrecarga do consolidado não alcança os lançamentos.
   db-consolidado:
+    <<: *padrao
     image: postgres:17-alpine
+    mem_limit: 192m
+    volumes: ["dados-consolidado:/var/lib/postgresql/data"]
     environment: { POSTGRES_DB: consolidado, POSTGRES_USER: consolidado, POSTGRES_PASSWORD: consolidado }
     ports: ["127.0.0.1:5434:5432"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U consolidado"], interval: 3s, retries: 20 }
 
   kafka:
+    <<: *padrao
     image: apache/kafka:4.1.0
+    mem_limit: 640m
+    volumes: ["dados-kafka:/var/lib/kafka/data"]
     ports: ["127.0.0.1:9092:9092"]
     environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
@@ -38,36 +55,56 @@ services:
       retries: 20
 
   keycloak:
+    <<: *padrao
     image: quay.io/keycloak/keycloak:26.4
+    mem_limit: 768m
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       # Emissor fixo: o token pedido em localhost é aceito pelos serviços dentro da rede do Compose.
-      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME: http://localhost:${PORTA_KEYCLOAK:-8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["127.0.0.1:${PORTA_KEYCLOAK:-8180}:8080"]
     volumes: ["./infra/keycloak:/opt/keycloak/data/import:ro"]
 
   lancamentos:
+    <<: *padrao
+    mem_limit: 512m
     build: { context: ., args: { SERVICO: lancamentos-service } }
     environment:
       DB_URL: jdbc:postgresql://db-lancamentos:5432/lancamentos
       KAFKA_SERVIDORES: kafka:19092
+      JWT_EMISSOR: http://localhost:${PORTA_KEYCLOAK:-8180}/realms/fluxo-caixa
       JWT_CHAVES: http://keycloak:8080/realms/fluxo-caixa/protocol/openid-connect/certs
-    ports: ["127.0.0.1:8081:8081"]
+    ports: ["127.0.0.1:${PORTA_LANCAMENTOS:-8081}:8081"]
+    healthcheck:
+      test: ["CMD", "bash", "/saude.sh", "9081"]
+      interval: 5s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
     depends_on:
       db-lancamentos: { condition: service_healthy }
       # Só para os tópicos nascerem com 6 partições; em execução o serviço não precisa do Kafka.
       kafka: { condition: service_healthy }
 
   consolidado:
+    <<: *padrao
+    mem_limit: 512m
     build: { context: ., args: { SERVICO: consolidado-service } }
     environment:
       DB_URL: jdbc:postgresql://db-consolidado:5432/consolidado
       KAFKA_SERVIDORES: kafka:19092
+      JWT_EMISSOR: http://localhost:${PORTA_KEYCLOAK:-8180}/realms/fluxo-caixa
       JWT_CHAVES: http://keycloak:8080/realms/fluxo-caixa/protocol/openid-connect/certs
-    ports: ["127.0.0.1:8082:8082"]
+    ports: ["127.0.0.1:${PORTA_CONSOLIDADO:-8082}:8082"]
+    healthcheck:
+      test: ["CMD", "bash", "/saude.sh", "9082"]
+      interval: 5s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
     depends_on:
       db-consolidado: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -92,3 +129,8 @@ services:
     environment:
       AUTENTICACAO: http://keycloak:8080/realms/fluxo-caixa/protocol/openid-connect/token
       CONSOLIDADO: http://consolidado:8082
+
+volumes:
+  dados-lancamentos:
+  dados-consolidado:
+  dados-kafka:

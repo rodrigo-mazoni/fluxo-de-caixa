@@ -11,6 +11,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl ${SERVICO} -am package -Ds
 FROM eclipse-temurin:21-jre
 ARG SERVICO
 RUN useradd --system --uid 10001 app
+COPY scripts/saude.sh /saude.sh
 USER 10001
 COPY --from=build /src/${SERVICO}/target/${SERVICO}.jar /app/app.jar
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70"

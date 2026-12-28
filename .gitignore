@@ -3,6 +3,7 @@ target/
 *.iml
 .vscode/
 .env
+*.dump
 
 # Arquivos de assistentes de IA: ficam só na máquina de cada um
 .claude/

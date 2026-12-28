@@ -36,8 +36,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${JWT_EMISSOR:http://localhost:8080/realms/fluxo-caixa}
-          jwk-set-uri: ${JWT_CHAVES:http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/certs}
+          issuer-uri: ${JWT_EMISSOR:http://localhost:8180/realms/fluxo-caixa}
+          jwk-set-uri: ${JWT_CHAVES:http://localhost:8180/realms/fluxo-caixa/protocol/openid-connect/certs}
           audiences: fluxo-caixa-api
 
 server:

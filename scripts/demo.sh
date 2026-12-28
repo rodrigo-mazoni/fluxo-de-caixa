@@ -3,9 +3,10 @@
 # quando ele volta, o saldo se atualiza sozinho. Requer: docker compose up -d --build
 set -euo pipefail
 cd "$(dirname "$0")/.."
-LANC=http://localhost:8081/api/v1/lancamentos
-CONS=http://localhost:8082/api/v1/consolidados
-TOKEN_URL=http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/token
+if [ -f .env ]; then . ./.env; fi
+LANC=http://localhost:${PORTA_LANCAMENTOS:-8081}/api/v1/lancamentos
+CONS=http://localhost:${PORTA_CONSOLIDADO:-8082}/api/v1/consolidados
+TOKEN_URL=http://localhost:${PORTA_KEYCLOAK:-8180}/realms/fluxo-caixa/protocol/openid-connect/token
 HOJE=$(TZ=America/Sao_Paulo date +%F)
 
 token() {
