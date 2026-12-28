@@ -77,5 +77,6 @@ app:
     particoes: 6
   outbox:
     intervalo: PT0.5S
+    intervalo-medicao: PT15S
     tamanho-lote: 200
     dias-retencao: 7

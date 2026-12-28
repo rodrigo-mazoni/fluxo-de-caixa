@@ -27,6 +27,15 @@ class RelatorioServiceTest {
     }
 
     @Test
+    void recusaDataForaDosLimitesAntesDeChegarAoBanco() {
+        for (LocalDate data : List.of(LocalDate.MIN, LocalDate.of(1999, 12, 31), LocalDate.of(2101, 1, 1),
+                LocalDate.MAX)) {
+            assertThatThrownBy(() -> servico.gerar(UUID.randomUUID(), data, data))
+                    .as(data.toString()).isInstanceOf(PeriodoInvalidoException.class);
+        }
+    }
+
+    @Test
     void aceitaOPeriodoMaximoEInformaQuandoNaoHaMovimento() {
         Relatorio relatorio = servico.gerar(UUID.randomUUID(), INICIO, INICIO.plusDays(92));
 

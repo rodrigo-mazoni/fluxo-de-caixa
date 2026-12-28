@@ -37,8 +37,9 @@ public class KafkaConfig {
      * banco indisponível        -> insiste sem limite (o evento é bom, o ambiente é que não está);
      * erro inesperado           -> 3 novas tentativas e DLQ, para não travar a partição.
      */
+    // O nome do bean não pode ser "tratadorDeErros": é o do TratadorDeErros da camada web.
     @Bean
-    DefaultErrorHandler tratadorDeErros(KafkaTemplate<String, String> kafka,
+    DefaultErrorHandler tratadorDeErrosDoKafka(KafkaTemplate<String, String> kafka,
                                         @Value("${app.kafka.topico-dlq}") String dlq) {
         var recuperador = new DeadLetterPublishingRecoverer(kafka,
                 (registro, erro) -> new TopicPartition(dlq, 0));

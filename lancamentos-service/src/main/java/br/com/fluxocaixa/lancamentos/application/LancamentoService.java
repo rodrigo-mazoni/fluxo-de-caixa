@@ -65,6 +65,7 @@ public class LancamentoService {
 
     @Transactional(readOnly = true)
     public PaginaLancamentos listar(UUID comercianteId, LocalDate data, long cursor, int limite) {
+        Lancamento.validarData(data);
         return repositorio.listar(comercianteId, data, cursor, limite);
     }
 }

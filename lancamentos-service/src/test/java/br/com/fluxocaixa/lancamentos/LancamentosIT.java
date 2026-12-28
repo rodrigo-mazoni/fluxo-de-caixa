@@ -111,6 +111,11 @@ class LancamentosIT extends TesteDeIntegracao {
         assertThat(api.registrar("k", VENDA.replace("CREDITO", "PIX")).statusCode()).as("tipo").isEqualTo(400);
         assertThat(api.registrar("k", VENDA.replace("2026-01-10", "2999-01-01")).statusCode())
                 .as("data futura").isEqualTo(422);
+        assertThat(api.registrar("k", VENDA.replace("2026-01-10", "0202-01-10")).statusCode())
+                .as("ano digitado errado").isEqualTo(422);
+        assertThat(api.registrar("k", VENDA.replace("Venda", "a\\u0000b")).statusCode())
+                .as("caractere nulo").isEqualTo(422);
+        assertThat(api.obter("?data=%2B999999999-01-01").statusCode()).as("extrato").isEqualTo(422);
     }
 
     @Test

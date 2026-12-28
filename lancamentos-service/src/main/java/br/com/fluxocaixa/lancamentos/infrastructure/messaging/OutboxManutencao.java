@@ -28,7 +28,7 @@ public class OutboxManutencao {
                 .description("Idade do evento pendente mais antigo").register(metricas);
     }
 
-    @Scheduled(fixedDelayString = "PT15S")
+    @Scheduled(fixedDelayString = "${app.outbox.intervalo-medicao}")
     public void medir() {
         pendencia = outbox.pendencia();
     }

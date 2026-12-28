@@ -24,6 +24,9 @@ public record Lancamento(
 
     private static final BigDecimal VALOR_MAXIMO = new BigDecimal("9999999999999.99");
     private static final int DESCRICAO_MAXIMA = 255;
+    /** Um ano digitado errado (0202) ficaria no livro para sempre: o estorno entra na data de hoje. */
+    private static final LocalDate DATA_MINIMA = LocalDate.of(2000, 1, 1);
+    private static final LocalDate DATA_MAXIMA = LocalDate.of(2100, 12, 31);
 
     public static Lancamento registrar(UUID comercianteId, TipoLancamento tipo, BigDecimal valor,
                                        LocalDate data, String descricao, Clock relogio) {
@@ -38,6 +41,7 @@ public record Lancamento(
             throw new RegraDeNegocioException("DATA_FUTURA",
                     "O fluxo de caixa registra valores realizados; a data não pode ser futura.");
         }
+        validarData(data);
         return new Lancamento(UUID.randomUUID(), comercianteId, tipo, validarValor(valor), data,
                 normalizar(descricao), null, agora(relogio));
     }
@@ -58,6 +62,14 @@ public record Lancamento(
                 && valor.compareTo(outro.valor) == 0
                 && data.equals(outro.data)
                 && Objects.equals(descricao, outro.descricao);
+    }
+
+    /** Vale para o registro e para o extrato: fora destes limites nem o banco aceita a data. */
+    public static void validarData(LocalDate data) {
+        if (data.isBefore(DATA_MINIMA) || data.isAfter(DATA_MAXIMA)) {
+            throw new RegraDeNegocioException("DATA_INVALIDA",
+                    "A data deve estar entre " + DATA_MINIMA + " e " + DATA_MAXIMA + ".");
+        }
     }
 
     private static BigDecimal validarValor(BigDecimal valor) {
@@ -81,6 +93,9 @@ public record Lancamento(
         String texto = descricao.strip();
         if (texto.length() > DESCRICAO_MAXIMA) {
             throw new RegraDeNegocioException("DESCRICAO_LONGA", "A descrição aceita no máximo 255 caracteres.");
+        }
+        if (texto.indexOf('\0') >= 0) {
+            throw new RegraDeNegocioException("DESCRICAO_INVALIDA", "A descrição contém um caractere não permitido.");
         }
         return texto;
     }

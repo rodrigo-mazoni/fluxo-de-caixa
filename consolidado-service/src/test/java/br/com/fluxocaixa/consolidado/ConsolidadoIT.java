@@ -83,6 +83,8 @@ class ConsolidadoIT extends TesteDeIntegracao {
     @Test
     void validaOPeriodo() throws Exception {
         assertThat(get("?inicio=2026-01-02&fim=2026-01-01", LEITURA).statusCode()).isEqualTo(422);
+        assertThat(get("/-999999999-01-01", LEITURA).statusCode()).isEqualTo(422);
+        assertThat(get("/%2B999999999-12-31", LEITURA).statusCode()).isEqualTo(422);
         assertThat(get("/10-01-2026", LEITURA).statusCode()).isEqualTo(400);
     }
 

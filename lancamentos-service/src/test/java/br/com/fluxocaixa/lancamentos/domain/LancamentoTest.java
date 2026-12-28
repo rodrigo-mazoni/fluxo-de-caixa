@@ -57,6 +57,24 @@ class LancamentoTest {
     }
 
     @Test
+    void recusaDataForaDosLimites() {
+        for (LocalDate data : new LocalDate[]{LocalDate.MIN, LocalDate.of(202, 1, 10), LocalDate.of(1999, 12, 31)}) {
+            assertThatThrownBy(() -> novo("1", data))
+                    .isInstanceOfSatisfying(RegraDeNegocioException.class,
+                            e -> assertThat(e.codigo()).isEqualTo("DATA_INVALIDA"));
+        }
+        assertThat(novo("1", LocalDate.of(2000, 1, 1)).data()).isEqualTo(LocalDate.of(2000, 1, 1));
+    }
+
+    @Test
+    void recusaCaractereNuloNaDescricao() {
+        assertThatThrownBy(() -> Lancamento.registrar(LOJA, TipoLancamento.CREDITO, BigDecimal.ONE, HOJE,
+                "a\0b", RELOGIO))
+                .isInstanceOfSatisfying(RegraDeNegocioException.class,
+                        e -> assertThat(e.codigo()).isEqualTo("DESCRICAO_INVALIDA"));
+    }
+
+    @Test
     void estornoInverteOTipoEEntraNaDataCorrente() {
         Lancamento original = novo("80", HOJE.minusDays(5));
         Lancamento estorno = original.estornar(RELOGIO);
