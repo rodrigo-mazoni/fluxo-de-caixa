@@ -3,3 +3,16 @@ target/
 *.iml
 .vscode/
 .env
+
+# Arquivos de assistentes de IA: ficam só na máquina de cada um
+.claude/
+.cursor/
+.cursorrules
+.windsurf/
+.aider*
+.github/copilot-instructions.md
+.github/instructions/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
