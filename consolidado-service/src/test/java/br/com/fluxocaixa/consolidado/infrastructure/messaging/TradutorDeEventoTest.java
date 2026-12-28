@@ -47,6 +47,7 @@ class TradutorDeEventoTest {
             "\"valor\":\"150.75\"  | \"valor\":\"1.234\"",
             "\"data\":\"2026-01-10\" | \"data\":\"10/01/2026\"",
             "\"tipo\":\"DEBITO\",  | ''",
+            "2026-01-10T13:45:00Z | ontem",
     })
     void recusaMensagemForaDoContrato(String de, String para) {
         assertThatThrownBy(() -> tradutor.traduzir(EXEMPLO.replace(de, para)))

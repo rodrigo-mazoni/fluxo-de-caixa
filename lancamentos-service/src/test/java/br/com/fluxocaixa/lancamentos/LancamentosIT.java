@@ -4,10 +4,12 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import br.com.fluxocaixa.lancamentos.infrastructure.messaging.OutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
@@ -48,6 +50,8 @@ class LancamentosIT extends TesteDeIntegracao {
     JdbcTemplate jdbc;
     @Autowired
     JsonMapper json;
+    @Autowired
+    OutboxRepository outbox;
 
     private final UUID loja = UUID.randomUUID();
 
@@ -163,6 +167,24 @@ class LancamentosIT extends TesteDeIntegracao {
 
         assertThatThrownBy(() -> jdbc.update("UPDATE lancamento SET valor = 1 WHERE comerciante_id = ?", loja))
                 .hasMessageContaining("imutável");
+    }
+
+    @Test
+    void consultaTravadaEInterrompidaComoFalhaTransitoria() {
+        assertThatThrownBy(() -> jdbc.execute("SELECT pg_sleep(30)"))
+                .isInstanceOf(TransientDataAccessException.class);
+    }
+
+    @Test
+    void expurgaSoOPublicadoAntigoMesmoAcimaDeUmLote() {
+        jdbc.update("""
+                INSERT INTO outbox (evento_id, chave, payload, publicado_em)
+                SELECT gen_random_uuid(), ?, '{}', now() - make_interval(days => CASE WHEN n <= 10001 THEN 8 ELSE 1 END)
+                  FROM generate_series(1, 10003) n""", loja.toString());
+
+        assertThat(outbox.expurgar(7)).isEqualTo(10001);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE chave = ?", Long.class, loja.toString()))
+                .isEqualTo(2);
     }
 
     private static ConsumerRecord<String, String> aguardarEvento(UUID comerciante) {

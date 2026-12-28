@@ -7,6 +7,17 @@ groups:
         labels: { severidade: alta }
         annotations:
           summary: "Eventos parados há mais de 2 min: o consolidado está desatualizado (lançamentos seguem no ar)"
+      - alert: EventoNaDlq
+        expr: sum(increase(consolidado_eventos_total{resultado="descartado"}[24h])) > 0
+        labels: { severidade: alta }
+        annotations:
+          summary: "Há lançamento fora do saldo: evento enviado à DLQ nas últimas 24 h (a DLQ guarda por 7 dias)"
+      - alert: SaldoAtrasado
+        expr: histogram_quantile(0.95, sum by (le) (rate(consolidado_atraso_seconds_bucket[10m]))) > 5
+        for: 10m
+        labels: { severidade: media }
+        annotations:
+          summary: "O saldo leva mais de 5 s (p95) para refletir um lançamento"
       - alert: ConsumidorAtrasado
         expr: sum(kafka_consumer_fetch_manager_records_lag) > 5000
         for: 5m

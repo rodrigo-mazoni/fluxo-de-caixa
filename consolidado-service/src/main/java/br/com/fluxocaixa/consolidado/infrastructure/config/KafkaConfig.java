@@ -1,8 +1,11 @@
 package br.com.fluxocaixa.consolidado.infrastructure.config;
 
 import br.com.fluxocaixa.consolidado.infrastructure.messaging.EventoInvalidoException;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +22,8 @@ import org.springframework.util.backoff.FixedBackOff;
 
 @Configuration
 public class KafkaConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(KafkaConfig.class);
 
     @Bean
     NewTopic topicoLancamentos(@Value("${app.kafka.topico-lancamentos}") String nome,
@@ -39,11 +44,17 @@ public class KafkaConfig {
      */
     // O nome do bean não pode ser "tratadorDeErros": é o do TratadorDeErros da camada web.
     @Bean
-    DefaultErrorHandler tratadorDeErrosDoKafka(KafkaTemplate<String, String> kafka,
+    DefaultErrorHandler tratadorDeErrosDoKafka(KafkaTemplate<String, String> kafka, MeterRegistry metricas,
                                         @Value("${app.kafka.topico-dlq}") String dlq) {
         var recuperador = new DeadLetterPublishingRecoverer(kafka,
                 (registro, erro) -> new TopicPartition(dlq, 0));
-        var tratador = new DefaultErrorHandler(recuperador, new FixedBackOff(1000, 3));
+        // Um evento na DLQ é dinheiro fora do saldo: precisa virar alerta, não só uma mensagem guardada.
+        var descartados = metricas.counter("consolidado.eventos", "resultado", "descartado");
+        var tratador = new DefaultErrorHandler((registro, erro) -> {
+            recuperador.accept(registro, erro);
+            descartados.increment();
+            log.error("Evento enviado à DLQ: partição {}, offset {}", registro.partition(), registro.offset());
+        }, new FixedBackOff(1000, 3));
         tratador.addNotRetryableExceptions(EventoInvalidoException.class);
         tratador.setBackOffFunction((registro, erro) -> bancoIndisponivel(erro) ? semLimite() : null);
         return tratador;

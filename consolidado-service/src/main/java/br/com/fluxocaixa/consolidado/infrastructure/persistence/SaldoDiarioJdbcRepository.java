@@ -16,6 +16,8 @@ import java.util.UUID;
 @Repository
 public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
 
+    private static final int LOTE_EXPURGO = 10_000;
+
     private final JdbcTemplate jdbc;
 
     public SaldoDiarioJdbcRepository(JdbcTemplate jdbc) {
@@ -86,8 +88,18 @@ public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
     }
 
     /** A retenção (30 dias) é maior que a do tópico (7 dias): o Kafka não reentrega algo já esquecido. */
+    // Em lotes, para cada instrução caber no tempo limite.
     public int expurgarEventos(int diasRetencao) {
-        return jdbc.update("DELETE FROM evento_processado WHERE processado_em < now() - make_interval(days => ?)",
-                diasRetencao);
+        int total = 0;
+        int removidos;
+        do {
+            removidos = jdbc.update("""
+                    DELETE FROM evento_processado WHERE evento_id IN (
+                        SELECT evento_id FROM evento_processado
+                         WHERE processado_em < now() - make_interval(days => ?) LIMIT ?)
+                    """, diasRetencao, LOTE_EXPURGO);
+            total += removidos;
+        } while (removidos == LOTE_EXPURGO);
+        return total;
     }
 }

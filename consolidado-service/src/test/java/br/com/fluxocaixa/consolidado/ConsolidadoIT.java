@@ -1,5 +1,7 @@
 package br.com.fluxocaixa.consolidado;
 
+import br.com.fluxocaixa.consolidado.infrastructure.persistence.SaldoDiarioJdbcRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -7,6 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ConsolidadoIT extends TesteDeIntegracao {
 
@@ -43,6 +48,12 @@ class ConsolidadoIT extends TesteDeIntegracao {
     KafkaTemplate<String, String> kafka;
     @Autowired
     JsonMapper json;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    MeterRegistry metricas;
+    @Autowired
+    SaldoDiarioJdbcRepository saldos;
 
     private final UUID loja = UUID.randomUUID();
 
@@ -66,12 +77,48 @@ class ConsolidadoIT extends TesteDeIntegracao {
 
     @Test
     void mensagemInvalidaVaiParaADlqSemTravarAFila() throws Exception {
+        double antes = descartados();
         String invalida = "invalida-" + UUID.randomUUID();
         publicar(invalida);
         publicar(evento("CREDITO", "1.00", "2026-01-10"));
 
         aguardarQuantidade("2026-01-10", 1);
         assertThat(chegouNaDlq(invalida)).isTrue();
+        // A mensagem seguinte já foi consolidada, então o descarte anterior já foi contado.
+        assertThat(descartados()).isEqualTo(antes + 1);
+    }
+
+    @Test
+    void medeOAtrasoDoRegistroAteOSaldo() throws Exception {
+        var atraso = metricas.get("consolidado.atraso").timer();
+        long antes = atraso.count();
+        publicar(evento("CREDITO", "1.00", "2026-01-10"));
+
+        aguardarQuantidade("2026-01-10", 1);
+        Instant limite = Instant.now().plusSeconds(5);
+        while (atraso.count() == antes && Instant.now().isBefore(limite)) {
+            Thread.sleep(50);
+        }
+        assertThat(atraso.count()).isGreaterThan(antes);
+    }
+
+    @Test
+    void consultaTravadaEInterrompidaComoFalhaTransitoria() {
+        assertThatThrownBy(() -> jdbc.execute("SELECT pg_sleep(30)"))
+                .isInstanceOf(TransientDataAccessException.class);
+    }
+
+    @Test
+    void expurgaSoAsMarcasAntigasMesmoAcimaDeUmLote() {
+        jdbc.update("""
+                INSERT INTO evento_processado (evento_id, processado_em)
+                SELECT gen_random_uuid(), now() - interval '31 days' FROM generate_series(1, 10001)""");
+        long recentes = jdbc.queryForObject(
+                "SELECT count(*) FROM evento_processado WHERE processado_em > now() - interval '30 days'", Long.class);
+
+        assertThat(saldos.expurgarEventos(30)).isEqualTo(10001);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_processado", Long.class))
+                .isGreaterThanOrEqualTo(recentes);
     }
 
     @Test
@@ -86,6 +133,10 @@ class ConsolidadoIT extends TesteDeIntegracao {
         assertThat(get("/-999999999-01-01", LEITURA).statusCode()).isEqualTo(422);
         assertThat(get("/%2B999999999-12-31", LEITURA).statusCode()).isEqualTo(422);
         assertThat(get("/10-01-2026", LEITURA).statusCode()).isEqualTo(400);
+    }
+
+    private double descartados() {
+        return metricas.get("consolidado.eventos").tag("resultado", "descartado").counter().count();
     }
 
     private String evento(String tipo, String valor, String data) {

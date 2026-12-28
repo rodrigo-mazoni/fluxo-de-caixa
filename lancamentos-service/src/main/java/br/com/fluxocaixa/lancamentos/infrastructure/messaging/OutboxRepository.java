@@ -14,6 +14,8 @@ public class OutboxRepository {
     public record Pendencia(long quantidade, double idadeSegundos) {
     }
 
+    private static final int LOTE_EXPURGO = 10_000;
+
     private final JdbcTemplate jdbc;
 
     public OutboxRepository(JdbcTemplate jdbc) {
@@ -49,7 +51,18 @@ public class OutboxRepository {
                 """, (rs, n) -> new Pendencia(rs.getLong("quantidade"), rs.getDouble("idade")));
     }
 
+    /** Em lotes, para cada instrução caber no tempo limite e segurar poucas linhas por vez. */
     public int expurgar(int diasRetencao) {
-        return jdbc.update("DELETE FROM outbox WHERE publicado_em < now() - make_interval(days => ?)", diasRetencao);
+        int total = 0;
+        int removidos;
+        do {
+            removidos = jdbc.update("""
+                    DELETE FROM outbox WHERE sequencia IN (
+                        SELECT sequencia FROM outbox
+                         WHERE publicado_em < now() - make_interval(days => ?) LIMIT ?)
+                    """, diasRetencao, LOTE_EXPURGO);
+            total += removidos;
+        } while (removidos == LOTE_EXPURGO);
+        return total;
     }
 }
