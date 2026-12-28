@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - { name: fluxo-de-caixa, type: file, options: { path: /paineis } }

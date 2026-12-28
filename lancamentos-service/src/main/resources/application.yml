@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: lancamentos-service
+  mvc:
+    format:
+      date: iso
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/lancamentos}
+    username: ${DB_USUARIO:lancamentos}
+    password: ${DB_SENHA:lancamentos}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+      connection-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # Limites curtos: com o Kafka fora, a publicação desiste rápido e a outbox guarda o evento.
+        max.block.ms: 2000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_EMISSOR:http://localhost:8080/realms/fluxo-caixa}
+          jwk-set-uri: ${JWT_CHAVES:http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/certs}
+          audiences: fluxo-caixa-api
+
+server:
+  port: ${PORTA:8081}
+  shutdown: graceful
+
+management:
+  server:
+    port: ${PORTA_GESTAO:9081}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Kafka fica de fora de propósito: sem ele o serviço continua apto a receber lançamentos.
+          include: readinessState,db
+  tracing:
+    sampling:
+      probability: ${RASTRO_AMOSTRAGEM:0.1}
+  otlp:
+    metrics:
+      export:
+        # As métricas são coletadas pelo Prometheus; o OTLP leva só os rastros.
+        enabled: false
+  metrics:
+    tags:
+      aplicacao: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMATO:ecs}
+
+app:
+  fuso-horario: America/Sao_Paulo
+  kafka:
+    topico-lancamentos: lancamentos.registrados.v1
+    particoes: 6
+  outbox:
+    intervalo: PT0.5S
+    tamanho-lote: 200
+    dias-retencao: 7

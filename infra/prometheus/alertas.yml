@@ -1,0 +1,29 @@
+groups:
+  - name: fluxo-de-caixa
+    rules:
+      - alert: OutboxAtrasada
+        expr: max(outbox_idade_segundos) > 120
+        for: 2m
+        labels: { severidade: alta }
+        annotations:
+          summary: "Eventos parados há mais de 2 min: o consolidado está desatualizado (lançamentos seguem no ar)"
+      - alert: ConsumidorAtrasado
+        expr: sum(kafka_consumer_fetch_manager_records_lag) > 5000
+        for: 5m
+        labels: { severidade: alta }
+        annotations:
+          summary: "O consolidado não acompanha o volume de lançamentos"
+      - alert: ErrosNaApi
+        expr: |
+          sum by (aplicacao) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (aplicacao) (rate(http_server_requests_seconds_count[5m])) > 0.01
+        for: 5m
+        labels: { severidade: alta }
+        annotations:
+          summary: "{{ $labels.aplicacao }}: mais de 1% de erros 5xx (o limite contratado do consolidado é 5%)"
+      - alert: ServicoForaDoAr
+        expr: up{job="fluxo-de-caixa"} == 0
+        for: 1m
+        labels: { severidade: critica }
+        annotations:
+          summary: "{{ $labels.instance }} não responde"

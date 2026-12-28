@@ -1,0 +1,32 @@
+package br.com.fluxocaixa.consolidado.infrastructure.config;
+
+import jakarta.servlet.DispatcherType;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class SegurancaConfig {
+
+    @Bean
+    SecurityFilterChain filtros(HttpSecurity http) throws Exception {
+        return http
+                // API sem cookies nem sessão: não há credencial ambiente para um CSRF explorar.
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(a -> a
+                        // Sem isto, um erro 500 seria reavaliado em /error e chegaria ao cliente como 401/403.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        // A porta de gestão não é publicada fora da rede interna.
+                        .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/consolidados/**")
+                            .hasAuthority("SCOPE_consolidado.leitura")
+                        .anyRequest().denyAll())
+                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
+                .build();
+    }
+}

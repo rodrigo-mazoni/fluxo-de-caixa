@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+rule_files: [alertas.yml]
+scrape_configs:
+  - job_name: fluxo-de-caixa
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["lancamentos:9081", "consolidado:9082"]

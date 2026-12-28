@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: consolidado-service
+  mvc:
+    format:
+      date: iso
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/consolidado}
+    username: ${DB_USUARIO:consolidado}
+    password: ${DB_SENHA:consolidado}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+      connection-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
+    consumer:
+      group-id: consolidado-service
+      # Grupo novo começa do início do tópico: um serviço recém-criado não perde eventos.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      observation-enabled: true
+      concurrency: ${KAFKA_CONSUMIDORES:3}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_EMISSOR:http://localhost:8080/realms/fluxo-caixa}
+          jwk-set-uri: ${JWT_CHAVES:http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/certs}
+          audiences: fluxo-caixa-api
+
+server:
+  port: ${PORTA:8082}
+  shutdown: graceful
+
+management:
+  server:
+    port: ${PORTA_GESTAO:9082}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Kafka fica de fora de propósito: sem ele o relatório continua disponível, só menos atual.
+          include: readinessState,db
+  tracing:
+    sampling:
+      probability: ${RASTRO_AMOSTRAGEM:0.1}
+  otlp:
+    metrics:
+      export:
+        # As métricas são coletadas pelo Prometheus; o OTLP leva só os rastros.
+        enabled: false
+  metrics:
+    tags:
+      aplicacao: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMATO:ecs}
+
+app:
+  kafka:
+    topico-lancamentos: lancamentos.registrados.v1
+    topico-dlq: lancamentos.registrados.v1.dlq
+    particoes: 6
+  eventos:
+    dias-retencao: 30

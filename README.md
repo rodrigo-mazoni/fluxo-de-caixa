@@ -1,0 +1,102 @@
+# Fluxo de Caixa
+
+Controle de lançamentos (débitos e créditos) de um comerciante e relatório do saldo diário consolidado.
+
+São dois serviços independentes. O de **lançamentos** grava o fato financeiro; o de **consolidado** mantém o saldo por dia a partir dos eventos do primeiro. Eles só se comunicam por eventos, então a queda do consolidado não afeta o registro de lançamentos.
+
+```mermaid
+flowchart LR
+    C([Comerciante]) -->|registra| L[Lançamentos]
+    C -->|consulta saldo| S[Consolidado]
+    L --- DL[(PostgreSQL<br/>lançamentos + outbox)]
+    L -->|evento| K{{Kafka}}
+    K --> S
+    S --- DS[(PostgreSQL<br/>saldo por dia)]
+```
+
+## Como cada requisito é atendido
+
+| Requisito | Solução | Onde verificar |
+|---|---|---|
+| Controle de lançamentos | API idempotente, livro imutável, correção por estorno | `LancamentosIT` |
+| Saldo diário consolidado | Projeção por dia, com saldo inicial e final | `ConsolidadoIT` |
+| Lançamentos no ar com o consolidado fora | Outbox transacional + Kafka + bancos separados | `KafkaForaDoArIT` e `scripts/demo.sh` |
+| Saldo igual à soma dos lançamentos | Conciliação independente entre os dois bancos | `scripts/conciliar.sh` |
+| 50 req/s com até 5% de perda | Leitura de uma projeção pronta, serviço sem estado | `scripts/carga.js` (limite de 1%) |
+
+## Rodar localmente
+
+Requer Docker com Compose e cerca de 4 GB de memória livre. Java e Maven não são necessários para esta parte.
+
+```bash
+docker compose up -d --build
+./scripts/demo.sh
+```
+
+A demonstração registra lançamentos, derruba o consolidado, continua lançando, religa e confere se o saldo se recuperou.
+
+| Serviço | Endereço |
+|---|---|
+| Lançamentos | http://localhost:8081 |
+| Consolidado | http://localhost:8082 |
+| Keycloak (emissor de tokens) | http://localhost:8080 |
+
+Para acrescentar métricas, painel e rastros:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.observabilidade.yml up -d --build
+```
+
+O painel fica em http://localhost:3000, os rastros em http://localhost:16686 e os alertas em http://localhost:9090/alerts.
+
+Para encerrar e apagar os dados: `docker compose down -v`.
+
+## Usar a API
+
+```bash
+TOKEN=$(curl -s http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=loja-a -d client_secret=loja-a-segredo-local \
+  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
+
+curl -i http://localhost:8081/api/v1/lancamentos \
+  -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: venda-001" -H "Content-Type: application/json" \
+  -d '{"tipo":"CREDITO","valor":150.75,"data":"2026-01-10","descricao":"Venda balcão"}'
+
+curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization: Bearer $TOKEN"
+```
+
+| Método e rota | Função |
+|---|---|
+| `POST /api/v1/lancamentos` | Registra. 201 se novo, 200 se repetido, 409 se a chave foi usada com outro conteúdo |
+| `POST /api/v1/lancamentos/{id}/estorno` | Estorna, no máximo uma vez |
+| `GET /api/v1/lancamentos/{id}` | Consulta um lançamento |
+| `GET /api/v1/lancamentos?data=&cursor=&limite=` | Extrato do dia, paginado |
+| `GET /api/v1/consolidados/{data}` | Saldo de um dia |
+| `GET /api/v1/consolidados?inicio=&fim=` | Saldo por dia em um período de até 93 dias |
+
+
+## Testes
+
+```bash
+mvn test      # unitários e de arquitetura; requer Java 21 e Maven
+mvn verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
+
+docker compose --profile carga run --rm carga              # 50 req/s por 3 minutos
+docker compose run --rm conciliacao                        # confere os dois bancos entre si
+```
+
+## Documentação
+
+| Documento | Conteúdo |
+|---|---|
+
+## Organização do código
+
+```
+lancamentos-service/    domain → application → infrastructure
+consolidado-service/    domain → application → infrastructure
+infra/azure/            infraestrutura de produção em Bicep
+infra/                  Keycloak, Prometheus e Grafana locais
+scripts/                demonstração, conciliação e teste de carga
+```
+

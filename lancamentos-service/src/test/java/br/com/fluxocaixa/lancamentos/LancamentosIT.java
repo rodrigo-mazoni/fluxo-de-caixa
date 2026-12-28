@@ -1,0 +1,181 @@
+package br.com.fluxocaixa.lancamentos;
+
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.kafka.KafkaContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class LancamentosIT extends TesteDeIntegracao {
+
+    @ServiceConnection
+    static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
+
+    static {
+        KAFKA.start();
+    }
+
+    private static final String TODOS = "lancamentos.escrita+lancamentos.leitura";
+    private static final String VENDA = """
+            {"tipo":"CREDITO","valor":150.75,"data":"2026-01-10","descricao":"Venda balcão"}""";
+
+    @LocalServerPort
+    int porta;
+    @Autowired
+    JdbcTemplate jdbc;
+    @Autowired
+    JsonMapper json;
+
+    private final UUID loja = UUID.randomUUID();
+
+    private ApiLancamentos api(UUID comerciante, String escopos) {
+        return new ApiLancamentos(porta, token(comerciante, escopos));
+    }
+
+    private JsonNode corpo(HttpResponse<String> r) {
+        return json.readTree(r.body());
+    }
+
+    @Test
+    void registraEPublicaOEventoNoKafka() {
+        HttpResponse<String> r = api(loja, TODOS).registrar("k1", VENDA);
+
+        assertThat(r.statusCode()).isEqualTo(201);
+        String id = corpo(r).get("id").asString();
+        assertThat(r.headers().firstValue("Location")).contains("/api/v1/lancamentos/" + id);
+
+        ConsumerRecord<String, String> registro = aguardarEvento(loja);
+        assertThat(new String(registro.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8))
+                .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]");
+        JsonNode evento = json.readTree(registro.value());
+        assertThat(evento.get("lancamentoId").asString()).isEqualTo(id);
+        assertThat(evento.get("valor").asString()).isEqualTo("150.75");
+        assertThat(evento.has("descricao")).isFalse();
+    }
+
+    @Test
+    void vinteRequisicoesSimultaneasComAMesmaChaveGeramUmLancamento() {
+        ApiLancamentos api = api(loja, TODOS);
+        List<HttpResponse<String>> respostas;
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            respostas = IntStream.range(0, 20)
+                    .mapToObj(i -> CompletableFuture.supplyAsync(() -> api.registrar("corrida", VENDA), executor))
+                    .toList().stream().map(CompletableFuture::join).toList();
+        }
+
+        assertThat(respostas.stream().filter(r -> r.statusCode() == 201)).hasSize(1);
+        assertThat(respostas.stream().filter(r -> r.statusCode() == 200)).hasSize(19);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM lancamento WHERE comerciante_id = ?",
+                Long.class, loja)).isEqualTo(1);
+    }
+
+    @Test
+    void mesmaChaveComOutroValorRetorna409() {
+        api(loja, TODOS).registrar("k1", VENDA);
+
+        HttpResponse<String> r = api(loja, TODOS).registrar("k1", VENDA.replace("150.75", "1.00"));
+
+        assertThat(r.statusCode()).isEqualTo(409);
+        assertThat(corpo(r).get("codigo").asString()).isEqualTo("CONFLITO_IDEMPOTENCIA");
+    }
+
+    @Test
+    void validaAEntrada() {
+        ApiLancamentos api = api(loja, TODOS);
+
+        assertThat(api.registrar(null, VENDA).statusCode()).as("sem chave").isEqualTo(400);
+        assertThat(api.registrar("k", VENDA.replace("150.75", "-1")).statusCode()).as("negativo").isEqualTo(400);
+        assertThat(api.registrar("k", VENDA.replace("CREDITO", "PIX")).statusCode()).as("tipo").isEqualTo(400);
+        assertThat(api.registrar("k", VENDA.replace("2026-01-10", "2999-01-01")).statusCode())
+                .as("data futura").isEqualTo(422);
+    }
+
+    @Test
+    void exigeTokenEscopoEDono() {
+        String id = corpo(api(loja, TODOS).registrar("k1", VENDA)).get("id").asString();
+
+        assertThat(new ApiLancamentos(porta, null).obter("/" + id).statusCode()).isEqualTo(401);
+        assertThat(api(loja, "lancamentos.leitura").registrar("k2", VENDA).statusCode()).isEqualTo(403);
+        assertThat(api(UUID.randomUUID(), TODOS).obter("/" + id).statusCode()).as("outra loja").isEqualTo(404);
+    }
+
+    @Test
+    void estornoEIdempotente() {
+        String id = corpo(api(loja, TODOS).registrar("k1", VENDA)).get("id").asString();
+
+        HttpResponse<String> primeiro = api(loja, TODOS).estornar(id);
+        HttpResponse<String> segundo = api(loja, TODOS).estornar(id);
+
+        assertThat(primeiro.statusCode()).isEqualTo(201);
+        assertThat(corpo(primeiro).get("tipo").asString()).isEqualTo("DEBITO");
+        assertThat(segundo.statusCode()).isEqualTo(200);
+        assertThat(corpo(segundo).get("id")).isEqualTo(corpo(primeiro).get("id"));
+    }
+
+    @Test
+    void listaPorCursorSemRepetirNemPular() {
+        ApiLancamentos api = api(loja, TODOS);
+        for (int i = 0; i < 5; i++) {
+            api.registrar("k" + i, VENDA);
+        }
+        List<String> ids = new ArrayList<>();
+        String cursor = "0";
+        do {
+            JsonNode pagina = corpo(api.obter("?data=2026-01-10&limite=2&cursor=" + cursor));
+            pagina.get("itens").forEach(item -> ids.add(item.get("id").asString()));
+            cursor = pagina.get("proximoCursor").isNull() ? null : pagina.get("proximoCursor").asString();
+        } while (cursor != null);
+
+        assertThat(ids).hasSize(5).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void oBancoRecusaAlterarUmLancamento() {
+        api(loja, TODOS).registrar("k1", VENDA);
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE lancamento SET valor = 1 WHERE comerciante_id = ?", loja))
+                .hasMessageContaining("imutável");
+    }
+
+    private static ConsumerRecord<String, String> aguardarEvento(UUID comerciante) {
+        Map<String, Object> config = Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, UUID.randomUUID().toString(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        try (var consumidor = new KafkaConsumer<>(config, new StringDeserializer(), new StringDeserializer())) {
+            consumidor.subscribe(List.of("lancamentos.registrados.v1"));
+            Instant limite = Instant.now().plusSeconds(30);
+            while (Instant.now().isBefore(limite)) {
+                for (var registro : consumidor.poll(Duration.ofMillis(500))) {
+                    if (comerciante.toString().equals(registro.key())) {
+                        return registro;
+                    }
+                }
+            }
+        }
+        throw new AssertionError("O evento não chegou ao Kafka em 30 s");
+    }
+}
