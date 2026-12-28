@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -15,7 +16,8 @@ import java.util.UUID;
 @Component
 public class TradutorDeEvento {
 
-    record Mensagem(String eventoId, int versao, String comercianteId, String tipo, String valor, String data) {
+    record Mensagem(String eventoId, int versao, String ocorridoEm, String comercianteId, String tipo, String valor,
+                    String data) {
     }
 
     private final JsonMapper json;
@@ -40,7 +42,7 @@ public class TradutorDeEvento {
                 default -> throw new IllegalArgumentException("tipo desconhecido: " + m.tipo());
             };
             return new LancamentoRegistrado(UUID.fromString(m.eventoId()), UUID.fromString(m.comercianteId()),
-                    credito, valor, LocalDate.parse(m.data()));
+                    credito, valor, LocalDate.parse(m.data()), Instant.parse(m.ocorridoEm()));
         } catch (RuntimeException e) {
             throw new EventoInvalidoException("Evento fora do contrato v1: " + e.getMessage(), e);
         }

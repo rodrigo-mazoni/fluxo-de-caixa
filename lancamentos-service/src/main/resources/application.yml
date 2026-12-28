@@ -14,6 +14,14 @@ spring:
     hikari:
       maximum-pool-size: ${DB_POOL:10}
       connection-timeout: 3000
+      data-source-properties:
+        # Em segundos. Banco que aceita a conexão e não responde: sem isto a thread espera para sempre.
+        # Vale também para as migrações; uma instrução mais longa exige aumentar o valor na implantação.
+        connectTimeout: 3
+        socketTimeout: ${DB_SOCKET_TIMEOUT:60}
+  jdbc:
+    template:
+      query-timeout: 5s
   kafka:
     bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
     producer:
@@ -27,8 +35,8 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${JWT_EMISSOR:http://localhost:8080/realms/fluxo-caixa}
-          jwk-set-uri: ${JWT_CHAVES:http://localhost:8080/realms/fluxo-caixa/protocol/openid-connect/certs}
+          issuer-uri: ${JWT_EMISSOR:http://localhost:8180/realms/fluxo-caixa}
+          jwk-set-uri: ${JWT_CHAVES:http://localhost:8180/realms/fluxo-caixa/protocol/openid-connect/certs}
           audiences: fluxo-caixa-api
 
 server:
