@@ -28,12 +28,21 @@ public class LancamentoJdbcRepository implements LancamentoRepository {
         this.jdbc = jdbc;
     }
 
+    @Override
+    public boolean inserir(Lancamento lancamento, String chaveIdempotencia) {
+        return gravar(lancamento, chaveIdempotencia);
+    }
+
+    @Override
+    public boolean inserirEstorno(Lancamento estorno) {
+        return gravar(estorno, null);
+    }
+
     /**
      * ON CONFLICT resolve a corrida entre duas requisições iguais: a segunda espera o commit da
      * primeira e recebe zero linhas, sem abortar a transação.
      */
-    @Override
-    public boolean inserir(Lancamento l, String chaveIdempotencia) {
+    private boolean gravar(Lancamento l, String chaveIdempotencia) {
         int linhas = jdbc.update("""
                 INSERT INTO lancamento
                     (id, comerciante_id, chave_idempotencia, tipo, valor, data, descricao, estorno_de, criado_em)

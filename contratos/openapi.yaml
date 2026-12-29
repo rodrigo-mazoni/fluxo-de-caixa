@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: Fluxo de Caixa
+  version: 1.0.0
+  description: O comerciante é identificado pela claim `comerciante_id` do token.
+servers:
+  - { url: "http://localhost:8081", description: Lançamentos }
+  - { url: "http://localhost:8082", description: Consolidado }
+security: [{ token: [] }]
+paths:
+  /api/v1/lancamentos:
+    post:
+      summary: Registra um lançamento (escopo lancamentos.escrita)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 100 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NovoLancamento" } } }
+      responses:
+        "201": { $ref: "#/components/responses/Lancamento" }
+        "200": { $ref: "#/components/responses/Lancamento" }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+    get:
+      summary: Extrato do dia (escopo lancamentos.leitura)
+      parameters:
+        - { name: data, in: query, required: true, schema: { type: string, format: date } }
+        - { name: cursor, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Página do extrato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, proximoCursor]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Lancamento" } }
+                  proximoCursor: { type: integer, format: int64, nullable: true }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+  /api/v1/lancamentos/{id}:
+    get:
+      summary: Consulta um lançamento (escopo lancamentos.leitura)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Lancamento" }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "404": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+  /api/v1/lancamentos/{id}/estorno:
+    post:
+      summary: Estorna um lançamento (escopo lancamentos.escrita)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "201": { $ref: "#/components/responses/Lancamento" }
+        "200": { $ref: "#/components/responses/Lancamento" }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "404": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+  /api/v1/consolidados/{data}:
+    get:
+      summary: Saldo de um dia (escopo consolidado.leitura)
+      parameters:
+        - { name: data, in: path, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { $ref: "#/components/responses/Relatorio" }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+  /api/v1/consolidados:
+    get:
+      summary: Saldo por dia em um período de até 93 dias, entre 2000-01-01 e 2100-12-31 (escopo consolidado.leitura)
+      parameters:
+        - { name: inicio, in: query, required: true, schema: { type: string, format: date } }
+        - { name: fim, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { $ref: "#/components/responses/Relatorio" }
+        "400": { $ref: "#/components/responses/Erro" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "403": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro" }
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Lancamento:
+      description: "201: criado. 200: já existia (repetição) ou consulta"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Lancamento" } } }
+    Relatorio:
+      description: Um item por dia
+      content: { application/json: { schema: { $ref: "#/components/schemas/Relatorio" } } }
+    Erro:
+      description: Problem Details (RFC 9457)
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Erro" } } }
+  schemas:
+    NovoLancamento:
+      type: object
+      required: [tipo, valor, data]
+      properties:
+        tipo: { type: string, enum: [CREDITO, DEBITO] }
+        valor: { type: number, minimum: 0.01, multipleOf: 0.01 }
+        data: { type: string, format: date, description: "De 2000-01-01 até hoje" }
+        descricao: { type: string, maxLength: 255, nullable: true }
+    Lancamento:
+      type: object
+      required: [id, tipo, valor, data, descricao, estornoDe, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [CREDITO, DEBITO] }
+        valor: { type: number, minimum: 0.01, multipleOf: 0.01 }
+        data: { type: string, format: date }
+        descricao: { type: string, maxLength: 255, nullable: true }
+        estornoDe: { type: string, format: uuid, nullable: true }
+        criadoEm: { type: string, format: date-time }
+    Relatorio:
+      type: object
+      required: [atualizadoEm, dias]
+      properties:
+        atualizadoEm: { type: string, format: date-time, nullable: true, description: Último evento aplicado }
+        dias:
+          type: array
+          items:
+            type: object
+            required: [data, saldoInicial, totalCreditos, totalDebitos, resultadoDoDia, saldoFinal, quantidadeLancamentos]
+            properties:
+              data: { type: string, format: date }
+              saldoInicial: { type: number }
+              totalCreditos: { type: number }
+              totalDebitos: { type: number }
+              resultadoDoDia: { type: number }
+              saldoFinal: { type: number }
+              quantidadeLancamentos: { type: integer, format: int64 }
+    Erro:
+      type: object
+      required: [status, title, detail, codigo]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string, description: Texto para pessoas; pode mudar }
+        codigo:
+          type: string
+          description: >-
+            Estável, para tratar por programa. Gerais: REQUISICAO_INVALIDA, NAO_AUTENTICADO, ACESSO_NEGADO,
+            NAO_ENCONTRADO, INDISPONIVEL, ERRO_INTERNO. De negócio: VALOR_INVALIDO, DATA_FUTURA, DATA_INVALIDA,
+            DESCRICAO_INVALIDA, ESTORNO_DE_ESTORNO, CONFLITO_IDEMPOTENCIA, PERIODO_INVALIDO.
+        erros:
+          type: array
+          description: Presente quando dá para apontar o campo, o parâmetro ou o cabeçalho
+          items:
+            type: object
+            required: [campo, mensagem]
+            properties:
+              campo: { type: string }
+              mensagem: { type: string }

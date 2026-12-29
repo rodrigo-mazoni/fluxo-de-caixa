@@ -91,13 +91,19 @@ class LancamentoServiceTest {
 
         @Override
         public boolean inserir(Lancamento l, String chave) {
-            if (chave != null && porChave.putIfAbsent(l.comercianteId() + chave, l.id()) != null) {
-                return false;
-            }
-            if (l.estornoDe() != null && buscarEstornoDe(l.comercianteId(), l.estornoDe()).isPresent()) {
+            if (porChave.putIfAbsent(l.comercianteId() + chave, l.id()) != null) {
                 return false;
             }
             porId.put(l.id(), l);
+            return true;
+        }
+
+        @Override
+        public boolean inserirEstorno(Lancamento estorno) {
+            if (buscarEstornoDe(estorno.comercianteId(), estorno.estornoDe()).isPresent()) {
+                return false;
+            }
+            porId.put(estorno.id(), estorno);
             return true;
         }
 

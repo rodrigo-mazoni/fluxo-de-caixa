@@ -2,7 +2,6 @@ package br.com.fluxocaixa.lancamentos.infrastructure.messaging;
 
 import br.com.fluxocaixa.lancamentos.application.EventosDeLancamento;
 import br.com.fluxocaixa.lancamentos.domain.Lancamento;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,12 +10,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class OutboxEventos implements EventosDeLancamento {
 
-    private final JdbcTemplate jdbc;
+    private final OutboxRepository outbox;
     private final JsonMapper json;
     private final RastroAtual rastro;
 
-    public OutboxEventos(JdbcTemplate jdbc, JsonMapper json, RastroAtual rastro) {
-        this.jdbc = jdbc;
+    public OutboxEventos(OutboxRepository outbox, JsonMapper json, RastroAtual rastro) {
+        this.outbox = outbox;
         this.json = json;
         this.rastro = rastro;
     }
@@ -25,9 +24,7 @@ public class OutboxEventos implements EventosDeLancamento {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void lancamentoRegistrado(Lancamento lancamento) {
-        jdbc.update("INSERT INTO outbox (evento_id, chave, payload, traceparent) VALUES (?, ?, ?, ?::varchar)",
-                lancamento.id(), lancamento.comercianteId().toString(),
-                json.writeValueAsString(LancamentoRegistradoEvento.de(lancamento)),
-                rastro.traceparent());
+        outbox.acrescentar(lancamento.id(), lancamento.comercianteId().toString(),
+                json.writeValueAsString(LancamentoRegistradoEvento.de(lancamento)), rastro.traceparent());
     }
 }

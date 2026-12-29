@@ -16,6 +16,8 @@ import java.util.UUID;
 @Component
 public class TradutorDeEvento {
 
+    private static final int VERSAO_SUPORTADA = 1;
+
     record Mensagem(String eventoId, int versao, String ocorridoEm, String comercianteId, String tipo, String valor,
                     String data) {
     }
@@ -29,22 +31,34 @@ public class TradutorDeEvento {
     public LancamentoRegistrado traduzir(String payload) {
         try {
             Mensagem m = json.readValue(payload, Mensagem.class);
-            if (m.versao() != 1) {
-                throw new IllegalArgumentException("versão não suportada: " + m.versao());
-            }
-            BigDecimal valor = new BigDecimal(m.valor()).setScale(2);
-            if (valor.signum() <= 0) {
-                throw new IllegalArgumentException("valor deve ser positivo");
-            }
-            boolean credito = switch (m.tipo()) {
-                case "CREDITO" -> true;
-                case "DEBITO" -> false;
-                default -> throw new IllegalArgumentException("tipo desconhecido: " + m.tipo());
-            };
+            exigirVersaoSuportada(m.versao());
             return new LancamentoRegistrado(UUID.fromString(m.eventoId()), UUID.fromString(m.comercianteId()),
-                    credito, valor, LocalDate.parse(m.data()), Instant.parse(m.ocorridoEm()));
+                    ehCredito(m.tipo()), valorPositivo(m.valor()), LocalDate.parse(m.data()),
+                    Instant.parse(m.ocorridoEm()));
         } catch (RuntimeException e) {
             throw new EventoInvalidoException("Evento fora do contrato v1: " + e.getMessage(), e);
         }
+    }
+
+    private static void exigirVersaoSuportada(int versao) {
+        if (versao != VERSAO_SUPORTADA) {
+            throw new IllegalArgumentException("versão não suportada: " + versao);
+        }
+    }
+
+    private static boolean ehCredito(String tipo) {
+        return switch (tipo) {
+            case "CREDITO" -> true;
+            case "DEBITO" -> false;
+            default -> throw new IllegalArgumentException("tipo desconhecido: " + tipo);
+        };
+    }
+
+    private static BigDecimal valorPositivo(String texto) {
+        BigDecimal valor = new BigDecimal(texto).setScale(2);
+        if (valor.signum() <= 0) {
+            throw new IllegalArgumentException("valor deve ser positivo");
+        }
+        return valor;
     }
 }

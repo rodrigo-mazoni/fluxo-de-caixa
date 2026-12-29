@@ -1,6 +1,6 @@
 package br.com.fluxocaixa.consolidado.application;
 
-import br.com.fluxocaixa.consolidado.domain.LancamentoRegistrado;
+import br.com.fluxocaixa.consolidado.domain.Periodo;
 import br.com.fluxocaixa.consolidado.domain.SaldoDiario;
 import org.junit.jupiter.api.Test;
 
@@ -11,49 +11,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RelatorioServiceTest {
 
-    private static final LocalDate INICIO = LocalDate.of(2026, 1, 1);
-    private final RelatorioService servico = new RelatorioService(new SemMovimento());
-
     @Test
-    void recusaPeriodoInvertidoOuLongoDemais() {
-        assertThatThrownBy(() -> servico.gerar(UUID.randomUUID(), INICIO, INICIO.minusDays(1)))
-                .isInstanceOf(PeriodoInvalidoException.class);
-        assertThatThrownBy(() -> servico.gerar(UUID.randomUUID(), INICIO, INICIO.plusDays(93)))
-                .isInstanceOf(PeriodoInvalidoException.class);
-    }
+    void informaQuandoNaoHaMovimento() {
+        var servico = new RelatorioService(new SemMovimento());
 
-    @Test
-    void recusaDataForaDosLimitesAntesDeChegarAoBanco() {
-        for (LocalDate data : List.of(LocalDate.MIN, LocalDate.of(1999, 12, 31), LocalDate.of(2101, 1, 1),
-                LocalDate.MAX)) {
-            assertThatThrownBy(() -> servico.gerar(UUID.randomUUID(), data, data))
-                    .as(data.toString()).isInstanceOf(PeriodoInvalidoException.class);
-        }
-    }
-
-    @Test
-    void aceitaOPeriodoMaximoEInformaQuandoNaoHaMovimento() {
-        Relatorio relatorio = servico.gerar(UUID.randomUUID(), INICIO, INICIO.plusDays(92));
+        Relatorio relatorio = servico.gerar(UUID.randomUUID(), Periodo.de(LocalDate.of(2026, 1, 1)));
 
         assertThat(relatorio.atualizadoEm()).isNull();
     }
 
-    private static class SemMovimento implements SaldoDiarioRepository {
+    private static class SemMovimento implements ConsultaDeSaldo {
         @Override
-        public boolean marcarProcessado(UUID eventoId) {
-            return true;
-        }
-
-        @Override
-        public void somar(LancamentoRegistrado lancamento) {
-        }
-
-        @Override
-        public List<SaldoDiario> consultar(UUID comercianteId, LocalDate inicio, LocalDate fim) {
+        public List<SaldoDiario> consultar(UUID comercianteId, Periodo periodo) {
             return List.of();
         }
 

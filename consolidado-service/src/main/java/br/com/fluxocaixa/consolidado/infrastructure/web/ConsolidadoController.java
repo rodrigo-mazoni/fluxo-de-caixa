@@ -2,6 +2,7 @@ package br.com.fluxocaixa.consolidado.infrastructure.web;
 
 import br.com.fluxocaixa.consolidado.application.Relatorio;
 import br.com.fluxocaixa.consolidado.application.RelatorioService;
+import br.com.fluxocaixa.consolidado.domain.Periodo;
 import br.com.fluxocaixa.consolidado.domain.SaldoDiario;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,17 +42,17 @@ public class ConsolidadoController {
 
     @GetMapping("/{data}")
     public RelatorioResponse porDia(@PathVariable("data") LocalDate data) {
-        return gerar(data, data);
+        return gerar(Periodo.de(data));
     }
 
     @GetMapping
     public RelatorioResponse porPeriodo(@RequestParam("inicio") LocalDate inicio,
                                         @RequestParam("fim") LocalDate fim) {
-        return gerar(inicio, fim);
+        return gerar(new Periodo(inicio, fim));
     }
 
-    private RelatorioResponse gerar(LocalDate inicio, LocalDate fim) {
-        Relatorio relatorio = relatorios.gerar(comerciante.id(), inicio, fim);
+    private RelatorioResponse gerar(Periodo periodo) {
+        Relatorio relatorio = relatorios.gerar(comerciante.id(), periodo);
         return new RelatorioResponse(relatorio.atualizadoEm(),
                 relatorio.dias().stream().map(DiaResponse::de).toList());
     }

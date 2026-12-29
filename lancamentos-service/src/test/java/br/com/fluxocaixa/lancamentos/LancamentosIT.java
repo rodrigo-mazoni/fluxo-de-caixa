@@ -167,7 +167,7 @@ class LancamentosIT extends TesteDeIntegracao {
         JsonNode original = json.readTree(payload(id));
         jdbc.update("DELETE FROM outbox WHERE evento_id = ?", id);
 
-        jdbc.execute(Files.readString(Path.of("..", "docs", "operacao", "republicar-historico.sql")));
+        jdbc.execute(Files.readString(Path.of("..", "scripts", "republicar-historico.sql")));
 
         String republicado = payload(id);
         Contrato.conferirEvento(republicado);

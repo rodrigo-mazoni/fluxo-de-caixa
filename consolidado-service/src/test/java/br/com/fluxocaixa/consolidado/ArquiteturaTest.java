@@ -36,4 +36,19 @@ class ArquiteturaTest {
                 .should().dependOnClassesThat().resideInAnyPackage("..persistence..", "org.springframework.jdbc..")
                 .check(CLASSES);
     }
+
+    @Test
+    void entradaHttpEMensageriaNaoSeConhecem() {
+        noClasses().that().resideInAPackage("..web..")
+                .should().dependOnClassesThat().resideInAPackage("..messaging..").check(CLASSES);
+        noClasses().that().resideInAPackage("..messaging..")
+                .should().dependOnClassesThat().resideInAPackage("..web..").check(CLASSES);
+    }
+
+    /** Quem usa um adaptador recebe a interface da aplicação, nunca a classe concreta. */
+    @Test
+    void soAPersistenciaConheceAsClassesDePersistencia() {
+        noClasses().that().resideOutsideOfPackage("..persistence..")
+                .should().dependOnClassesThat().resideInAPackage("..persistence..").check(CLASSES);
+    }
 }

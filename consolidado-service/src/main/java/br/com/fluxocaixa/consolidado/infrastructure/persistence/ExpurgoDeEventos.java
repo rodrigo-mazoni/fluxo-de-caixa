@@ -11,12 +11,12 @@ public class ExpurgoDeEventos {
 
     private static final Logger log = LoggerFactory.getLogger(ExpurgoDeEventos.class);
 
-    private final SaldoDiarioJdbcRepository saldos;
+    private final EventoProcessadoJdbcRepository eventos;
     private final int diasRetencao;
 
-    public ExpurgoDeEventos(SaldoDiarioJdbcRepository saldos,
+    public ExpurgoDeEventos(EventoProcessadoJdbcRepository eventos,
                             @Value("${app.eventos.dias-retencao}") int diasRetencao) {
-        this.saldos = saldos;
+        this.eventos = eventos;
         this.diasRetencao = diasRetencao;
     }
 
@@ -24,6 +24,6 @@ public class ExpurgoDeEventos {
     // o que venceu com a máquina desligada; esquecer a marca antes disso permitiria somar o evento de novo.
     @Scheduled(initialDelayString = "${app.eventos.espera-expurgo}", fixedDelayString = "${app.eventos.intervalo-expurgo}")
     public void expurgar() {
-        log.info("{} marcas de evento processado foram expurgadas", saldos.expurgarEventos(diasRetencao));
+        log.info("{} marcas de evento processado foram expurgadas", eventos.expurgar(diasRetencao));
     }
 }

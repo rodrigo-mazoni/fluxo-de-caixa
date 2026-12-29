@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LancamentoRegistrado v1",
+  "description": "Tópico lancamentos.registrados.v1. Chave da mensagem: comercianteId. Entrega pelo menos uma vez: descarte repetições por eventoId. Consumidores devem ignorar campos desconhecidos.",
+  "type": "object",
+  "required": ["eventoId", "versao", "ocorridoEm", "lancamentoId", "comercianteId", "tipo", "valor", "data"],
+  "properties": {
+    "eventoId": { "type": "string", "format": "uuid" },
+    "versao": { "const": 1 },
+    "ocorridoEm": { "type": "string", "format": "date-time" },
+    "lancamentoId": { "type": "string", "format": "uuid" },
+    "comercianteId": { "type": "string", "format": "uuid" },
+    "tipo": { "enum": ["CREDITO", "DEBITO"] },
+    "valor": { "type": "string", "pattern": "^[0-9]{1,13}\\.[0-9]{2}$", "description": "Texto, para não perder precisão" },
+    "data": { "type": "string", "format": "date" }
+  },
+  "examples": [{
+    "eventoId": "7b0c7f0e-3c39-4a0e-9d0a-0f6f1f6b2a11", "versao": 1, "ocorridoEm": "2026-01-10T13:45:00Z",
+    "lancamentoId": "7b0c7f0e-3c39-4a0e-9d0a-0f6f1f6b2a11",
+    "comercianteId": "11111111-1111-4111-8111-111111111111",
+    "tipo": "DEBITO", "valor": "150.75", "data": "2026-01-10"
+  }]
+}

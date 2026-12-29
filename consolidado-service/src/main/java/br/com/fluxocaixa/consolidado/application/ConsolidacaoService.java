@@ -11,16 +11,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConsolidacaoService {
 
+    private final EventosProcessados eventos;
     private final SaldoDiarioRepository saldos;
 
-    public ConsolidacaoService(SaldoDiarioRepository saldos) {
+    public ConsolidacaoService(EventosProcessados eventos, SaldoDiarioRepository saldos) {
+        this.eventos = eventos;
         this.saldos = saldos;
     }
 
     /** @return falso quando o evento era repetido e foi ignorado */
     @Transactional
     public boolean aplicar(LancamentoRegistrado lancamento) {
-        if (!saldos.marcarProcessado(lancamento.eventoId())) {
+        if (!eventos.marcar(lancamento.eventoId())) {
             return false;
         }
         saldos.somar(lancamento);

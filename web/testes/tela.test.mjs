@@ -10,6 +10,7 @@ const TELA = process.env.TELA ?? 'http://localhost:8090/';
 const INTERNO = process.env.INTERNO ?? TELA;
 const FOTOS = process.env.FOTOS;
 const NOVO_SALDO = 10_000;
+const esperar = (ms) => new Promise((pronto) => { setTimeout(pronto, ms); });
 
 let navegador;
 let contexto;
@@ -168,6 +169,24 @@ test('recarregar mantém a sessão; sair encerra', async () => {
   await pagina.getByRole('button', { name: 'Entrar' }).click();
   await pagina.locator('#password').waitFor(); // pede a senha de novo
   await foto('login');
+});
+
+test('saldo que já chega com o lançamento não é dado como atrasado', async () => {
+  await entrar('bruno');
+  const descricao = `rápido ${Date.now()}`;
+  let leituras = 0;
+  await pagina.route('**/api/v1/consolidados?**', async (rota) => {
+    if (++leituras === 1) {
+      await esperar(2_500); // o evento é somado antes desta primeira leitura
+    }
+    await rota.continue();
+  });
+
+  await registrar('Entrada', '2', descricao);
+  await linha(descricao).waitFor();
+  await esperar(9_000); // mais que todas as novas tentativas da tela
+  assert.match(await pagina.locator('#atualidade').textContent(), /^Saldo atualizado em/);
+  await estornar(descricao);
 });
 
 test('renova o token sozinho e, se não der, pede para entrar', async () => {

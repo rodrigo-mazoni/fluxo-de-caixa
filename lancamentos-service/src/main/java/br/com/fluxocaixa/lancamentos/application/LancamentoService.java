@@ -1,6 +1,7 @@
 package br.com.fluxocaixa.lancamentos.application;
 
 import br.com.fluxocaixa.lancamentos.domain.Lancamento;
+import br.com.fluxocaixa.lancamentos.domain.RegrasDeLancamento;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,30 +32,26 @@ public class LancamentoService {
                 novo.data(), novo.descricao(), relogio);
 
         if (repositorio.inserir(lancamento, novo.chaveIdempotencia())) {
-            eventos.lancamentoRegistrado(lancamento);
-            return new ResultadoRegistro(lancamento, true);
+            return efetivar(lancamento);
         }
         Lancamento existente = repositorio.buscarPorChave(novo.comercianteId(), novo.chaveIdempotencia())
                 .orElseThrow(() -> new IllegalStateException("Inserção recusada sem registro correspondente"));
         if (!existente.mesmoConteudo(lancamento)) {
             throw new ConflitoDeIdempotenciaException();
         }
-        return new ResultadoRegistro(existente, false);
+        return ResultadoRegistro.repetido(existente);
     }
 
     /** Naturalmente idempotente: um lançamento tem no máximo um estorno. */
     @Transactional
     public ResultadoRegistro estornar(UUID comercianteId, UUID lancamentoId) {
-        Lancamento original = buscar(comercianteId, lancamentoId);
-        Lancamento estorno = original.estornar(relogio);
-
-        if (repositorio.inserir(estorno, null)) {
-            eventos.lancamentoRegistrado(estorno);
-            return new ResultadoRegistro(estorno, true);
+        Lancamento estorno = buscar(comercianteId, lancamentoId).estornar(relogio);
+        if (repositorio.inserirEstorno(estorno)) {
+            return efetivar(estorno);
         }
-        Lancamento existente = repositorio.buscarEstornoDe(comercianteId, lancamentoId)
+        return repositorio.buscarEstornoDe(comercianteId, lancamentoId)
+                .map(ResultadoRegistro::repetido)
                 .orElseThrow(() -> new IllegalStateException("Inserção recusada sem estorno correspondente"));
-        return new ResultadoRegistro(existente, false);
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +62,12 @@ public class LancamentoService {
 
     @Transactional(readOnly = true)
     public PaginaLancamentos listar(UUID comercianteId, LocalDate data, long cursor, int limite) {
-        Lancamento.validarData(data);
+        RegrasDeLancamento.exigirDataAceita(data);
         return repositorio.listar(comercianteId, data, cursor, limite);
+    }
+
+    private ResultadoRegistro efetivar(Lancamento lancamento) {
+        eventos.lancamentoRegistrado(lancamento);
+        return ResultadoRegistro.efetivado(lancamento);
     }
 }

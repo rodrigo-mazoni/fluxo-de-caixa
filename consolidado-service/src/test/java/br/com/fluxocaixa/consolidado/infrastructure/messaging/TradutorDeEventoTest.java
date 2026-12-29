@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Teste de contrato do lado consumidor: o exemplo é lido do próprio docs/contratos. */
+/** Teste de contrato do lado consumidor: o exemplo é lido do próprio contratos. */
 class TradutorDeEventoTest {
 
     private static final String EXEMPLO = Contrato.exemploDeEvento();

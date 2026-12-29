@@ -1,5 +1,7 @@
 # Fluxo de Caixa
 
+[![testes](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml/badge.svg)](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml)
+
 Controle de lançamentos (débitos e créditos) de um comerciante e relatório do saldo diário consolidado.
 
 O projeto roda inteiro na sua máquina, com Docker. Não depende de nenhuma nuvem nem de conta externa.
@@ -30,16 +32,27 @@ flowchart LR
 
 Onde está cada item pedido no enunciado:
 
-| Item | Onde |
+| Item | Seção |
 |---|---|
+| Domínios funcionais e capacidades de negócio | [Negócio](#negócio) |
+| Requisitos funcionais e não funcionais refinados | [Requisitos](#requisitos) |
+| Arquitetura alvo | [Arquitetura](#arquitetura) |
+| Justificativa de tecnologias e do tipo de arquitetura | [Decisões](#decisões) |
 | Testes | [Testes](#testes) |
 | Como funciona e como rodar | [Rodar localmente](#rodar-localmente) |
+| Arquitetura de transição | [Migração de um legado](#migração-de-um-legado) |
+| Custos de infraestrutura e licenças | [Custos](#custos) |
+| Monitoramento e observabilidade | [Operação](#operação) |
+| Segurança para consumo dos serviços | [Segurança](#segurança) |
+| Evoluções futuras | [Evoluções](#evoluções) |
 
 ## Rodar localmente
 
 Requer Docker com Compose, cerca de 3 GB de memória livre no Docker e 6 GB de disco na primeira vez. Java e Maven não são necessários para esta parte. No Windows, rode os scripts `.sh` no Git Bash.
 
 ```bash
+git clone https://github.com/rodrigo-mazoni/fluxo-de-caixa.git
+cd fluxo-de-caixa
 docker compose up -d --build --wait
 ./scripts/demo.sh
 ```
@@ -78,6 +91,7 @@ No dia a dia:
 |---|---|
 | Parar, mantendo os dados | `docker compose down` |
 | Ligar de novo | `docker compose up -d --wait` |
+| Copiar os dados para um arquivo | `./scripts/backup.sh` ([detalhes](#operação)) |
 | Refazer o saldo a partir dos lançamentos | `./scripts/reconstruir.sh` |
 | Parar e **apagar todos os dados** | `docker compose down -v` |
 
@@ -104,6 +118,7 @@ curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization
 | `GET /api/v1/consolidados/{data}` | Saldo de um dia |
 | `GET /api/v1/consolidados?inicio=&fim=` | Saldo por dia em um período de até 93 dias |
 
+Existe um segundo comerciante, `loja-b` (segredo `loja-b-segredo-local`), para conferir o isolamento. O contrato completo está em [openapi.yaml](contratos/openapi.yaml), e os testes de integração conferem cada resposta com ele.
 
 Um erro diz o que corrigir:
 
@@ -126,12 +141,141 @@ docker compose run --rm conciliacao                        # confere os dois ban
 
 O teste da tela registra e estorna lançamentos na loja B. Não o rode se ela tiver dados reais: o livro não permite apagar.
 
-Publicado no GitHub, o repositório roda tudo isso a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos.
+O GitHub roda tudo isso a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos.
 
-## Documentação
+## Negócio
 
-| Documento | Conteúdo |
+| Domínio | Tipo | Capacidades | Decisão |
+|---|---|---|---|
+| Lançamentos | Principal: fonte da verdade financeira | Registrar, estornar, extrato do dia | Construir com o maior rigor |
+| Consolidação | Suporte: derivado, pode ser refeito | Saldo do dia, relatório por período, reconstrução | Construir simples |
+| Identidade | Genérico | Login e autorização | Produto pronto |
+
+Regras principais: o valor é sempre positivo, com até 2 casas, e o sinal vem do tipo; lançamento não é alterado nem apagado; cada um tem no máximo um estorno, que entra na data em que é feito; data futura não é aceita; um comerciante só enxerga os próprios dados.
+
+## Requisitos
+
+| Ponto ambíguo do enunciado | Leitura adotada |
 |---|---|
+| "50 requisições por segundo": consultas ou lançamentos? | Projetado para os dois |
+| "5% de perda" vale para lançamentos? | Não. Só para consultas; perda de lançamento aceita é zero |
+| Saldo do dia ou acumulado? | O relatório traz os dois |
+| Quantos comerciantes? | Vários, isolados pelo token |
+
+| Atributo | Meta | Verificação |
+|---|---|---|
+| Isolamento de falha | Lançamentos no ar com o consolidado fora | `KafkaForaDoArIT`, `demo.sh` |
+| Vazão | 50 req/s no consolidado, erro < 5% (alvo interno < 1%) | `carga.js`, `escala.sh` |
+| Latência | 95% das consultas em menos de 300 ms | `carga.js` |
+| Durabilidade | Nenhum lançamento confirmado se perde | Testes de integração |
+| Atualidade | Saldo em até 5 s, em 95% dos casos | Métrica `consolidado.atraso` |
+| Exatidão | Saldo igual à soma dos lançamentos | `conciliar.sh` |
+
+As metas de latência e atualidade são propostas nossas.
+
+## Arquitetura
+
+O registro é **uma** transação local, que grava o lançamento e o evento (outbox). A publicação no Kafka acontece depois, fora da requisição. O consolidado marca cada evento na mesma transação da soma, então repetição não duplica e a ordem não importa.
+
+| Falha | Lançamentos | Consolidado |
+|---|---|---|
+| Consolidado fora | Normal | Ao voltar, consome o que ficou no Kafka |
+| Kafka fora | Normal; eventos esperam na outbox | Responde com o último saldo |
+| Banco de lançamentos fora | 503; repetir é seguro pela chave de idempotência | Responde com o último saldo |
+| Evento fora do contrato | Normal | Vai para uma fila separada (DLQ), com alerta |
+
+**Escala medida** em um notebook, com duas cópias do consolidado e uma delas morta no meio da carga: a 50 req/s, 3.000 de 3.000 consultas atendidas, 95% em até 11 ms.
+
+**Produção de referência** (desenho, não implantado):
+
+```mermaid
+flowchart TB
+    U([Comerciante / PDV]) -->|HTTPS| GW[Gateway de API<br/>limite por cliente]
+    U -.->|login| ID[Provedor de identidade]
+    subgraph REDE[Rede virtual, duas zonas]
+        subgraph APP[Contêineres com balanceador]
+            W[Tela<br/>2 réplicas]
+            L[Lançamentos<br/>2 a 6 réplicas]
+            C[Consolidado<br/>2 a 6 réplicas]
+        end
+        K{{Mensageria<br/>protocolo Kafka}}
+        PL[(PostgreSQL lançamentos<br/>réplica em outra zona)]
+        PC[(PostgreSQL consolidado<br/>nó único)]
+    end
+    GW --> W
+    GW --> L
+    GW --> C
+    L --> PL
+    L -->|outbox| K
+    K --> C
+    C --> PC
+```
+
+O banco de lançamentos tem réplica e o do consolidado não, porque um guarda a verdade e o outro pode ser refeito.
+
+## Decisões
+
+| Decisão | Motivo | Alternativa recusada |
+|---|---|---|
+| Dois serviços ligados por eventos | A queda ou o pico de um não atinge o outro | Monólito modular: mais simples, mas sem isolamento. REST entre os dois: o registro dependeria do consolidado |
+| Outbox transacional | Banco e Kafka não têm transação comum | Publicar após gravar: perde o evento se o processo morrer |
+| Kafka | Guarda o histórico e aceita novos consumidores | RabbitMQ: descarta a mensagem consumida |
+| Java 21 e Spring Boot 4.2 | Suporte longo; threads virtuais dispensam programação reativa | |
+| PostgreSQL com SQL direto | Restrição única e soma concorrente correta, visíveis no código | JPA: esconderia as instruções que importam |
+| Acumulado calculado na leitura | Um lançamento retroativo altera uma linha só | Gravar o acumulado: reescreveria todos os dias seguintes |
+| Sem cache | O banco aguenta cerca de 1.500 consultas por segundo | Cache: mais um componente e risco de saldo velho |
+| Tela sem framework | É uma página só | React ou Angular: dezenas de dependências para manter |
+
+## Migração de um legado
+
+O enunciado não cita um legado. Se houver, a troca é gradual, e cada etapa pode ser desfeita:
+
+1. **Preparar:** um gateway na frente do sistema antigo, sem mudar nada.
+2. **Espelhar:** as mudanças do legado viram eventos, e o consolidado novo calcula em paralelo. Avança com 15 dias sem divergência.
+3. **Ler no novo:** a consulta de saldo migra por grupos de comerciantes.
+4. **Escrever no novo:** o registro migra por comerciante, com uma única fonte de escrita por vez.
+5. **Desligar** o antigo após 90 dias sem uso.
+
+## Segurança
+
+- **Autenticação:** token OAuth 2.0. `client_credentials` para sistemas; login com PKCE para pessoas.
+- **Autorização:** cada serviço valida assinatura, emissor, validade, audiência e escopo. O que não é permitido é negado.
+- **Isolamento:** o comerciante vem do token, nunca da URL ou do corpo. Dado alheio retorna 404.
+- **Livro imutável:** não há rota de alteração, e um gatilho no banco bloqueia UPDATE e DELETE.
+- **Dados pessoais:** a descrição não vai para o evento nem para o log.
+- **Só para uso local:** as portas escutam em `127.0.0.1`, sem TLS e com senhas de demonstração. Troque isso antes de expor na rede.
+
+## Operação
+
+- **Observabilidade:** métricas, painel com as metas, [alertas](infra/prometheus/alertas.yml), logs em JSON e um rastro único do registro até o saldo.
+- **Backup:** `./scripts/backup.sh /d/minha-pasta` copia os lançamentos; guarde em outro disco. Para voltar: `./scripts/restaurar.sh arquivo.dump --substituir`. O saldo é refeito a partir deles.
+- **Saldo errado:** rode a conciliação para achar a causa e depois `./scripts/reconstruir.sh`.
+
+## Custos
+
+Rodar localmente não custa nada, e todas as licenças são gratuitas (confira a do Docker Desktop em empresas maiores). A produção de referência, estimada na Azure:
+
+| Item (US$ por mês) | Inicial | Produção |
+|---|---:|---:|
+| Contêineres dos serviços e da tela | 98,55 | 197,10 |
+| Bancos PostgreSQL | 102,20 | 452,60 |
+| Mensageria | 87,60 | 109,50 |
+| Gateway | sem | 150,00 |
+| Logs | 0,00 | 69,00 |
+| **Total** | **288,35** | **978,20** |
+
+Região Brazil South, [preços públicos](https://prices.azure.com/api/retail/prices) de 29/12/2026, sem impostos. Reserve mais 15% para armazenamento, tráfego e itens menores. O cenário inicial põe os dois bancos no mesmo servidor: serve para validar o produto, não para operar.
+
+## Evoluções
+
+| Evolução | Quando fazer |
+|---|---|
+| Cadastro de usuários e lojas pela tela | Mais de alguns usuários |
+| Agendar conciliação e backup | Uso diário com dados reais |
+| TLS e autenticação entre os contêineres | Ao abrir as portas para a rede |
+| Captura de mudanças (Debezium) na outbox | Acima de cerca de 1.000 eventos por segundo |
+| Particionar os lançamentos por mês | Dezenas de milhões de linhas |
+| Fechamento contábil, categorias e previsão | Demanda do negócio |
 
 ## Organização do código
 
@@ -141,5 +285,21 @@ consolidado-service/    domain → application → infrastructure
 web/                    tela, nginx e testes da tela
 infra/                  Keycloak, Prometheus e Grafana
 scripts/                demonstração, conciliação, backup, reconstrução, carga e escala
+contratos/              API (OpenAPI) e evento (JSON Schema), conferidos pelos testes
 ```
 
+### Clean Code e SOLID
+
+| Princípio | Como aparece aqui |
+|---|---|
+| Responsabilidade única | `Lancamento` representa o fato e `RegrasDeLancamento` diz o que ele aceita. Publicar, medir e expurgar a outbox são três classes. Na tela, um módulo por assunto, ligados em `tela.js` |
+| Aberto para extensão | Um novo consumidor assina o evento sem mudar Lançamentos. Trocar o Kafka ou o banco exige outro adaptador, não outro caso de uso |
+| Substituição | Os testes trocam o banco por implementações em memória das mesmas interfaces, e os casos de uso não percebem |
+| Interfaces enxutas | No consolidado, quem soma usa `SaldoDiarioRepository` e quem consulta usa `ConsultaDeSaldo` |
+| Inversão de dependência | A aplicação define as interfaces e a infraestrutura as implementa |
+
+Também seguimos: nomes do negócio, em português; objetos imutáveis; valores inválidos recusados na criação (`Periodo`, `Lancamento`); e comentários que explicam o porquê, não o quê.
+
+O `ArquiteturaTest` quebra o build se uma camada passar a depender de outra indevida.
+
+**Repetição proposital:** o tratamento de erros HTTP e a leitura do token são parecidos nos dois serviços. Uma biblioteca comum os obrigaria a evoluir juntos, justamente o que a separação evita. Os serviços não compartilham biblioteca: o único acoplamento é o [contrato do evento](contratos/lancamento-registrado.v1.schema.json).

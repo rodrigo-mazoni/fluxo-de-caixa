@@ -24,6 +24,10 @@ import java.util.concurrent.TimeUnit;
 public class OutboxPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
+    private static final int LIMITE_CONFIRMACAO_SEGUNDOS = 15;
+
+    private record Envio(long sequencia, CompletableFuture<?> resposta) {
+    }
 
     private final OutboxRepository outbox;
     private final KafkaTemplate<String, String> kafka;
@@ -55,28 +59,29 @@ public class OutboxPublisher {
         }
     }
 
+    /** Envia o lote inteiro antes de esperar as confirmações: elas chegam em paralelo. */
     private int publicarLote() {
-        List<Mensagem> mensagens = outbox.reservar(tamanhoLote);
-        List<CompletableFuture<?>> envios = new ArrayList<>(mensagens.size());
-        for (Mensagem m : mensagens) {
-            try {
-                envios.add(kafka.send(registro(m)));
-            } catch (RuntimeException e) {
-                // Broker fora: não adianta insistir no restante do lote.
-                log.warn("Kafka indisponível: {}", e.toString());
-                break;
-            }
-        }
-        List<Long> confirmadas = new ArrayList<>(envios.size());
-        for (int i = 0; i < envios.size(); i++) {
-            if (confirmado(envios.get(i))) {
-                confirmadas.add(mensagens.get(i).sequencia());
-            }
-        }
+        List<Long> confirmadas = enviar(outbox.reservar(tamanhoLote)).stream()
+                .filter(this::confirmado)
+                .map(Envio::sequencia)
+                .toList();
         if (!confirmadas.isEmpty()) {
             outbox.marcarPublicadas(confirmadas);
         }
         return confirmadas.size();
+    }
+
+    private List<Envio> enviar(List<Mensagem> mensagens) {
+        List<Envio> envios = new ArrayList<>(mensagens.size());
+        try {
+            for (Mensagem m : mensagens) {
+                envios.add(new Envio(m.sequencia(), kafka.send(registro(m))));
+            }
+        } catch (RuntimeException e) {
+            // Broker fora: não adianta insistir no restante do lote.
+            log.warn("Kafka indisponível: {}", e.toString());
+        }
+        return envios;
     }
 
     /** Devolve ao evento o rastro da requisição que o originou, que se perderia ao passar pelo banco. */
@@ -89,9 +94,9 @@ public class OutboxPublisher {
     }
 
     /** O prazo real é o delivery.timeout.ms do produtor (10 s); este limite é só uma rede de proteção. */
-    private boolean confirmado(CompletableFuture<?> envio) {
+    private boolean confirmado(Envio envio) {
         try {
-            envio.get(15, TimeUnit.SECONDS);
+            envio.resposta().get(LIMITE_CONFIRMACAO_SEGUNDOS, TimeUnit.SECONDS);
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

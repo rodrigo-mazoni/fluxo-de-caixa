@@ -18,10 +18,10 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Compara o que o serviço faz com o que docs/contratos promete a quem integra. */
+/** Compara o que o serviço faz com o que a pasta contratos promete a quem integra. */
 public final class Contrato {
 
-    private static final Path PASTA = Path.of("..", "docs", "contratos");
+    private static final Path PASTA = Path.of("..", "contratos");
     // BigDecimal: em ponto flutuante, 150.75 poderia não ser múltiplo de 0.01.
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();

@@ -18,7 +18,7 @@ echo "2. Zerando o saldo e republicando os lançamentos"
 # com mais de 30 dias, cujas marcas já foram apagadas.
 docker compose stop consolidado
 consolidado -c 'TRUNCATE saldo_diario, evento_processado'
-lancamentos < docs/operacao/republicar-historico.sql
+lancamentos < scripts/republicar-historico.sql
 docker compose up -d --no-deps --wait consolidado
 
 echo "3. Acompanhando"

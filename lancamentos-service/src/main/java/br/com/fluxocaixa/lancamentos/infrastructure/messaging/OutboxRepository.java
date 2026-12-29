@@ -4,6 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 public class OutboxRepository {
@@ -20,6 +21,11 @@ public class OutboxRepository {
 
     public OutboxRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public void acrescentar(UUID eventoId, String chave, String payload, String traceparent) {
+        jdbc.update("INSERT INTO outbox (evento_id, chave, payload, traceparent) VALUES (?, ?, ?, ?::varchar)",
+                eventoId, chave, payload, traceparent);
     }
 
     /** SKIP LOCKED permite várias réplicas publicando em paralelo sem pegar a mesma linha. */

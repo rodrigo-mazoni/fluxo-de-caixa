@@ -20,11 +20,11 @@ class ExpurgoDeEventosTest {
 
     @Test
     void limpaDepoisDaPartidaEContinuaLimpando() {
-        SaldoDiarioJdbcRepository saldos = mock(SaldoDiarioJdbcRepository.class);
+        EventoProcessadoJdbcRepository eventos = mock(EventoProcessadoJdbcRepository.class);
         new ApplicationContextRunner()
                 .withPropertyValues("app.eventos.espera-expurgo=PT0.05S", "app.eventos.intervalo-expurgo=PT0.05S")
                 .withUserConfiguration(Agendamento.class)
-                .withBean(ExpurgoDeEventos.class, () -> new ExpurgoDeEventos(saldos, 30))
-                .run(contexto -> verify(saldos, timeout(5_000).atLeast(2)).expurgarEventos(anyInt()));
+                .withBean(ExpurgoDeEventos.class, () -> new ExpurgoDeEventos(eventos, 30))
+                .run(contexto -> verify(eventos, timeout(5_000).atLeast(2)).expurgar(anyInt()));
     }
 }

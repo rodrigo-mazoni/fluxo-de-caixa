@@ -3,7 +3,7 @@ package br.com.fluxocaixa.lancamentos.infrastructure.messaging;
 import br.com.fluxocaixa.lancamentos.domain.Lancamento;
 
 /**
- * Contrato público lancamentos.registrados.v1 (docs/contratos/lancamento-registrado.v1.schema.json).
+ * Contrato público lancamentos.registrados.v1 (contratos/lancamento-registrado.v1.schema.json).
  * Datas e valores trafegam como texto para nenhum consumidor perder precisão com ponto flutuante.
  * O eventoId é o próprio id do lançamento: republicar o histórico não gera eventos "novos".
  * A descrição não é publicada: pode conter dado pessoal e o consolidado não precisa dela.

@@ -1,4 +1,4 @@
-package br.com.fluxocaixa.consolidado.application;
+package br.com.fluxocaixa.consolidado.domain;
 
 public class PeriodoInvalidoException extends RuntimeException {
 

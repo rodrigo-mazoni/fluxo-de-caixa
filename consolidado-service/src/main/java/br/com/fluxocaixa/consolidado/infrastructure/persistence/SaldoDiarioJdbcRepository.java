@@ -1,7 +1,9 @@
 package br.com.fluxocaixa.consolidado.infrastructure.persistence;
 
+import br.com.fluxocaixa.consolidado.application.ConsultaDeSaldo;
 import br.com.fluxocaixa.consolidado.application.SaldoDiarioRepository;
 import br.com.fluxocaixa.consolidado.domain.LancamentoRegistrado;
+import br.com.fluxocaixa.consolidado.domain.Periodo;
 import br.com.fluxocaixa.consolidado.domain.SaldoDiario;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -14,20 +16,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
-
-    private static final int LOTE_EXPURGO = 10_000;
+public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository, ConsultaDeSaldo {
 
     private final JdbcTemplate jdbc;
 
     public SaldoDiarioJdbcRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-    }
-
-    @Override
-    public boolean marcarProcessado(UUID eventoId) {
-        return jdbc.update("INSERT INTO evento_processado (evento_id) VALUES (?) ON CONFLICT DO NOTHING",
-                eventoId) == 1;
     }
 
     /** Soma feita pelo banco, em uma instrução: réplicas concorrentes não perdem atualização. */
@@ -50,7 +44,7 @@ public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
      * única linha, em vez de forçar a reescrita do saldo de todos os dias seguintes.
      */
     @Override
-    public List<SaldoDiario> consultar(UUID comercianteId, LocalDate inicio, LocalDate fim) {
+    public List<SaldoDiario> consultar(UUID comercianteId, Periodo periodo) {
         return jdbc.query("""
                 WITH anterior AS (
                     SELECT coalesce(sum(total_creditos - total_debitos), 0) AS saldo
@@ -76,7 +70,7 @@ public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
                         rs.getBigDecimal("creditos").setScale(2),
                         rs.getBigDecimal("debitos").setScale(2),
                         rs.getLong("quantidade")),
-                comercianteId, inicio, inicio, fim, comercianteId);
+                comercianteId, periodo.inicio(), periodo.inicio(), periodo.fim(), comercianteId);
     }
 
     @Override
@@ -85,21 +79,5 @@ public class SaldoDiarioJdbcRepository implements SaldoDiarioRepository {
                 "SELECT max(atualizado_em) AS maximo FROM saldo_diario WHERE comerciante_id = ?",
                 (rs, n) -> rs.getObject("maximo", OffsetDateTime.class), comercianteId);
         return Optional.ofNullable(maximo).map(OffsetDateTime::toInstant);
-    }
-
-    /** A retenção (30 dias) é maior que a do tópico (7 dias): o Kafka não reentrega algo já esquecido. */
-    // Em lotes, para cada instrução caber no tempo limite.
-    public int expurgarEventos(int diasRetencao) {
-        int total = 0;
-        int removidos;
-        do {
-            removidos = jdbc.update("""
-                    DELETE FROM evento_processado WHERE evento_id IN (
-                        SELECT evento_id FROM evento_processado
-                         WHERE processado_em < now() - make_interval(days => ?) LIMIT ?)
-                    """, diasRetencao, LOTE_EXPURGO);
-            total += removidos;
-        } while (removidos == LOTE_EXPURGO);
-        return total;
     }
 }

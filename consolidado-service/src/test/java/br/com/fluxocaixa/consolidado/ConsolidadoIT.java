@@ -1,6 +1,6 @@
 package br.com.fluxocaixa.consolidado;
 
-import br.com.fluxocaixa.consolidado.infrastructure.persistence.SaldoDiarioJdbcRepository;
+import br.com.fluxocaixa.consolidado.infrastructure.persistence.EventoProcessadoJdbcRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -55,7 +55,7 @@ class ConsolidadoIT extends TesteDeIntegracao {
     @Autowired
     MeterRegistry metricas;
     @Autowired
-    SaldoDiarioJdbcRepository saldos;
+    EventoProcessadoJdbcRepository eventosProcessados;
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping rotas;
@@ -121,7 +121,7 @@ class ConsolidadoIT extends TesteDeIntegracao {
         long recentes = jdbc.queryForObject(
                 "SELECT count(*) FROM evento_processado WHERE processado_em > now() - interval '30 days'", Long.class);
 
-        assertThat(saldos.expurgarEventos(30)).isEqualTo(10001);
+        assertThat(eventosProcessados.expurgar(30)).isEqualTo(10001);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_processado", Long.class))
                 .isGreaterThanOrEqualTo(recentes);
     }
