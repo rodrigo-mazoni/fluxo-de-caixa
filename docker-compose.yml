@@ -162,7 +162,7 @@ services:
 
   # docker compose --profile teste run --rm teste-tela
   teste-tela:
-    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     profiles: [teste]
     mem_limit: 1g
     shm_size: 256m
