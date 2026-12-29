@@ -10,14 +10,14 @@ export const options = {
   scenarios: {
     pico: {
       executor: 'constant-arrival-rate',
-      rate: 50, timeUnit: '1s', duration: __ENV.DURACAO || '3m',
+      rate: Number(__ENV.TAXA || 50), timeUnit: '1s', duration: __ENV.DURACAO || '3m',
       preAllocatedVUs: 50, maxVUs: 200,
     },
   },
   thresholds: {
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(95)<300'],
-    dropped_iterations: ['rate<0.5'], // 1% de 50/s
+    dropped_iterations: [`rate<${Number(__ENV.TAXA || 50) * 0.01}`], // 1% da taxa
   },
 };
 

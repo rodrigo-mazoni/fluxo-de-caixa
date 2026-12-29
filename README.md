@@ -26,6 +26,14 @@ flowchart LR
 | Lançamentos no ar com o consolidado fora | Outbox transacional + Kafka + bancos separados | `KafkaForaDoArIT` e `scripts/demo.sh` |
 | Saldo igual à soma dos lançamentos | Conciliação independente entre os dois bancos | `scripts/conciliar.sh` |
 | 50 req/s com até 5% de perda | Leitura de uma projeção pronta, serviço sem estado | `scripts/carga.js` (limite de 1%) |
+| Continuar atendendo se uma cópia cair | Cópias do consolidado com a carga dividida pelo nginx | `scripts/escala.sh` |
+
+Onde está cada item pedido no enunciado:
+
+| Item | Onde |
+|---|---|
+| Testes | [Testes](#testes) |
+| Como funciona e como rodar | [Rodar localmente](#rodar-localmente) |
 
 ## Rodar localmente
 
@@ -111,11 +119,14 @@ Um erro diz o que corrigir:
 ./mvnw verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
 
 docker compose --profile carga run --rm carga              # 50 req/s por 3 minutos
+./scripts/escala.sh                                        # duas cópias do consolidado; uma é morta sob carga
 docker compose --profile teste run --rm teste-tela         # tela em um navegador real; imagem de 3,6 GB
 docker compose run --rm conciliacao                        # confere os dois bancos entre si
 ```
 
 O teste da tela registra e estorna lançamentos na loja B. Não o rode se ela tiver dados reais: o livro não permite apagar.
+
+Publicado no GitHub, o repositório roda tudo isso a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos.
 
 ## Documentação
 
@@ -129,6 +140,6 @@ lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
 web/                    tela, nginx e testes da tela
 infra/                  Keycloak, Prometheus e Grafana
-scripts/                demonstração, conciliação, backup, reconstrução e carga
+scripts/                demonstração, conciliação, backup, reconstrução, carga e escala
 ```
 

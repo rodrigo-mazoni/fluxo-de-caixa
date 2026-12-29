@@ -1,0 +1,7 @@
+# Duas cópias do consolidado, com a carga dividida pelo nginx da tela. Usado por scripts/escala.sh.
+# As cópias não publicam a porta 8082; o acesso é por http://localhost:8090/api.
+services:
+  consolidado:
+    ports: !reset []
+    deploy:
+      replicas: 2

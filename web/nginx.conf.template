@@ -1,13 +1,34 @@
 # Serve a página e repassa a API na mesma origem, sem CORS. Quem valida o token são os serviços.
+
+# Nomes acompanhados em segundo plano: a tela sobe mesmo com um serviço parado e passa a dividir as
+# chamadas entre as cópias conforme elas entram e saem.
+resolver 127.0.0.11 valid=2s;
+upstream lancamentos {
+    zone lancamentos 64k;
+    server lancamentos:8081 resolve max_fails=1 fail_timeout=5s;
+    keepalive 16;
+}
+upstream consolidado {
+    zone consolidado 64k;
+    server consolidado:8082 resolve max_fails=1 fail_timeout=5s;
+    keepalive 16;
+}
+
+log_format atendimento '$time_iso8601 $request_method $uri $status ${request_time}s copia=$upstream_addr';
+
 server {
     listen 80;
+    access_log /dev/stdout atendimento;
     root /usr/share/nginx/html;
     server_tokens off;
 
-    # Nome resolvido a cada chamada: a tela sobe e continua útil mesmo com um dos serviços parado.
-    resolver 127.0.0.11 valid=5s;
-    proxy_connect_timeout 3s;
+    # Se uma cópia não responde, a chamada vai para outra. Um POST só é repetido se nem chegou a ser enviado.
+    proxy_next_upstream error timeout;
+    proxy_next_upstream_tries 2;
+    proxy_connect_timeout 1s;
     proxy_read_timeout 15s;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
     client_max_body_size 64k;
 
     add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' http://localhost:${PORTA_KEYCLOAK}; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
@@ -21,13 +42,11 @@ server {
     }
 
     location /api/v1/lancamentos {
-        set $destino lancamentos:8081;
-        proxy_pass http://$destino;
+        proxy_pass http://lancamentos;
     }
 
     location /api/v1/consolidados {
-        set $destino consolidado:8082;
-        proxy_pass http://$destino;
+        proxy_pass http://consolidado;
     }
 
     error_page 502 504 =503 @indisponivel;
