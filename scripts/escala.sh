@@ -18,7 +18,7 @@ trap voltar EXIT
 
 echo "1. Subindo duas cópias do consolidado"
 "${ESCALA[@]}" up -d --wait
-VITIMA=$(copias | head -1)
+VITIMA=$(copias); VITIMA=${VITIMA%%$'\n'*} # sem "| head": ele fecha a leitura antes da hora e derruba o script
 
 echo "2. Carga pela tela; uma cópia morre após 25 s"
 ( sleep 25; echo "   >>> matando uma cópia"; docker kill "$VITIMA" > /dev/null ) &
