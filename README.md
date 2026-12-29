@@ -8,8 +8,9 @@ São dois serviços independentes. O de **lançamentos** grava o fato financeiro
 
 ```mermaid
 flowchart LR
-    C([Comerciante]) -->|registra| L[Lançamentos]
-    C -->|consulta saldo| S[Consolidado]
+    C([Comerciante]) --> T[Tela web]
+    T -->|registra| L[Lançamentos]
+    T -->|consulta saldo| S[Consolidado]
     L --- DL[(PostgreSQL<br/>lançamentos + outbox)]
     L -->|evento| K{{Kafka}}
     K --> S
@@ -37,13 +38,23 @@ docker compose up -d --build --wait
 
 A demonstração registra lançamentos, derruba o consolidado, continua lançando, religa e confere se o saldo se recuperou.
 
+Depois, abra **http://localhost:8090** e entre com um dos usuários de demonstração:
+
+| Usuário | Senha | Loja |
+|---|---|---|
+| `ana` | `ana-segredo-local` | A |
+| `bruno` | `bruno-segredo-local` | B |
+
+Na tela dá para registrar entradas e saídas, estornar, ver o extrato e o saldo do dia, consultar um período e baixar o saldo em CSV.
+
 | Serviço | Endereço |
 |---|---|
+| Tela web | http://localhost:8090 |
 | Lançamentos | http://localhost:8081 |
 | Consolidado | http://localhost:8082 |
 | Keycloak (emissor de tokens) | http://localhost:8180 |
 
-Se alguma porta estiver ocupada, crie um arquivo `.env` com `PORTA_LANCAMENTOS`, `PORTA_CONSOLIDADO`, `PORTA_KEYCLOAK` ou `PORTA_GRAFANA`.
+Se alguma porta estiver ocupada, crie um arquivo `.env` com `PORTA_TELA`, `PORTA_LANCAMENTOS`, `PORTA_CONSOLIDADO`, `PORTA_KEYCLOAK` ou `PORTA_GRAFANA`.
 
 Para acrescentar métricas, painel e rastros:
 
@@ -100,8 +111,11 @@ Um erro diz o que corrigir:
 ./mvnw verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
 
 docker compose --profile carga run --rm carga              # 50 req/s por 3 minutos
+docker compose --profile teste run --rm teste-tela         # tela em um navegador real; imagem de 3,6 GB
 docker compose run --rm conciliacao                        # confere os dois bancos entre si
 ```
+
+O teste da tela registra e estorna lançamentos na loja B. Não o rode se ela tiver dados reais: o livro não permite apagar.
 
 ## Documentação
 
@@ -113,6 +127,7 @@ docker compose run --rm conciliacao                        # confere os dois ban
 ```
 lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
+web/                    tela, nginx e testes da tela
 infra/                  Keycloak, Prometheus e Grafana
 scripts/                demonstração, conciliação, backup, reconstrução e carga
 ```

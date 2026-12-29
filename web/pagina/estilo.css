@@ -1,0 +1,100 @@
+:root {
+  --fundo: #f3f5f4; --papel: #fff; --tinta: #17211d; --apagado: #5a6762; --linha: #d9dfdc;
+  --verde: #0b6b4f; --sobre-verde: #fff; --vermelho: #b3261e;
+  font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--tinta); background: var(--fundo);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #101513; --papel: #19201d; --tinta: #e7ecea; --apagado: #9aa8a2; --linha: #2d3733;
+    --verde: #5cc9a3; --sobre-verde: #06231a; --vermelho: #ff8f85;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+header, main { max-width: 62rem; margin: auto; padding: 1rem; }
+header, .cabecalho, .datas, #conta, .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+header, .cabecalho { justify-content: space-between; }
+.acoes { justify-content: flex-end; }
+h1 { font-size: 1.25rem; margin: 0; }
+h2 { font-size: 1.125rem; margin: 0; }
+section { background: var(--papel); border: 1px solid var(--linha); border-radius: .75rem; padding: 1.25rem; margin-bottom: 1.25rem; }
+#entrada { text-align: center; padding-top: 18vh; }
+
+input, button { font: inherit; color: inherit; min-height: 2.5rem; border-radius: .5rem; }
+input:not([type=radio], [type=checkbox]) { background: var(--fundo); border: 1px solid var(--apagado); padding: .35rem .65rem; }
+input[type=radio], input[type=checkbox] { min-height: 0; accent-color: var(--verde); }
+input[aria-invalid=true] { border-color: var(--vermelho); }
+button { cursor: pointer; padding: .35rem 1rem; border: 1px solid transparent; }
+button:disabled { opacity: .5; cursor: default; }
+.principal { background: var(--verde); color: var(--sobre-verde); font-weight: 600; }
+.discreto { background: none; border-color: var(--linha); }
+.discreto:hover:enabled { border-color: var(--apagado); }
+:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+
+#saldos { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1.25rem 0 .25rem; }
+#saldos div { min-width: 0; }
+dt { color: var(--apagado); font-size: .875rem; }
+dd { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.destaque dd { font-weight: 700; font-size: 1.5rem; line-height: 1.25; }
+dd, .numero, td time { font-variant-numeric: tabular-nums; }
+.credito { color: var(--verde); }
+.debito { color: var(--vermelho); }
+
+#novo { display: grid; grid-template-columns: auto minmax(8rem, 1fr) minmax(12rem, 2fr) auto; gap: 1rem; align-items: start; border-block: 1px solid var(--linha); padding-block: 1.25rem; margin-block: 1rem 1.25rem; }
+#novo > label { display: grid; font-size: .875rem; color: var(--apagado); }
+#novo input { font-size: 1rem; color: var(--tinta); width: 100%; }
+#novo .principal { margin-top: 1.3rem; }
+.tipo { border: 0; padding: 0; margin: 0; }
+.tipo legend { font-size: .875rem; color: var(--apagado); padding: 0; }
+.tipo label { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.5rem; margin-right: .75rem; }
+#novo .tipo input { width: auto; }
+
+.rolagem { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+caption { text-align: left; font-weight: 600; padding-bottom: .25rem; }
+th { font-size: .875rem; font-weight: 500; color: var(--apagado); text-align: left; }
+th, td { padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--linha); }
+.descricao { overflow-wrap: anywhere; }
+.hora, #relatorio td { white-space: nowrap; }
+.marcar { display: inline-flex; align-items: center; gap: .4rem; }
+.numero { text-align: right; white-space: nowrap; }
+#extrato td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+td button { min-height: 2rem; padding: .1rem .75rem; font-size: .875rem; }
+
+.nota { color: var(--apagado); font-size: .875rem; margin: .5rem 0; }
+.erro { color: var(--vermelho); font-size: .875rem; }
+#erro-periodo:empty, #aviso:empty { display: none; }
+#aviso { background: var(--papel); border: 1px solid var(--linha); border-left: 4px solid var(--verde); border-radius: .5rem; padding: .65rem 1rem; margin-top: 0; }
+#aviso.falha { border-left-color: var(--vermelho); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+dialog { background: var(--papel); color: inherit; border: 1px solid var(--linha); border-radius: .75rem; padding: 1.25rem; max-width: 26rem; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+
+@media (max-width: 46rem) {
+  #novo { grid-template-columns: 1fr; gap: .75rem; }
+  #novo .principal { margin-top: 0; }
+  #saldos { grid-template-columns: 1fr 1fr; }
+  section { padding: 1rem; }
+  /* Extrato em duas linhas por lançamento: descrição e valor; hora e ação. */
+  #extrato thead { display: none; }
+  #extrato tr { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; padding: .6rem 0; border-bottom: 1px solid var(--linha); }
+  #extrato, #extrato tbody, #extrato caption { display: block; }
+  #extrato td { border: 0; padding: 0; }
+  #extrato .descricao { order: 1; }
+  #extrato .numero { order: 2; }
+  #extrato .hora { order: 3; color: var(--apagado); font-size: .875rem; }
+  #extrato .acao { order: 4; }
+  .secundaria { display: none; }
+  /* Período também em duas linhas: dia e saldo final; entradas e saídas. */
+  #relatorio thead { display: none; }
+  #relatorio, #relatorio tbody { display: block; }
+  #relatorio tr { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; padding: .6rem 0; border-bottom: 1px solid var(--linha); }
+  #relatorio td:not(.secundaria) { border: 0; padding: 0; white-space: normal; }
+  #relatorio .final { order: 1; font-weight: 600; }
+  #relatorio .entradas, #relatorio .saidas { order: 2; color: var(--apagado); font-size: .875rem; }
+  #relatorio .entradas { text-align: left; }
+  #relatorio .final::before { content: "Saldo "; font-weight: 400; }
+  #relatorio .entradas::before { content: "Entradas "; }
+  #relatorio .saidas::before { content: "Saídas "; }
+}

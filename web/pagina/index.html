@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Fluxo de Caixa</title>
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="tela.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Fluxo de Caixa</h1>
+    <div id="conta" hidden><span id="nome"></span><button type="button" id="sair" class="discreto">Sair</button></div>
+  </header>
+
+  <main id="entrada" hidden>
+    <p id="motivo">Entre para registrar lançamentos e ver o saldo.</p>
+    <button type="button" id="entrar" class="principal">Entrar</button>
+  </main>
+
+  <main id="painel" hidden>
+    <p id="aviso" role="status" aria-live="polite"></p>
+
+    <section aria-labelledby="titulo-dia">
+      <div class="cabecalho">
+        <h2 id="titulo-dia">Dia</h2>
+        <div class="datas">
+          <button type="button" id="anterior" class="discreto" aria-label="Dia anterior">‹</button>
+          <input type="date" id="dia" aria-label="Dia" min="2000-01-01" required>
+          <button type="button" id="seguinte" class="discreto" aria-label="Dia seguinte">›</button>
+        </div>
+      </div>
+
+      <dl id="saldos">
+        <div><dt>Saldo inicial</dt><dd id="inicial">–</dd></div>
+        <div><dt>Entradas</dt><dd id="entradas" class="credito">–</dd></div>
+        <div><dt>Saídas</dt><dd id="saidas" class="debito">–</dd></div>
+        <div class="destaque"><dt>Saldo final</dt><dd id="final">–</dd></div>
+      </dl>
+      <p id="atualidade" class="nota" role="status"></p>
+
+      <form id="novo" novalidate>
+        <fieldset class="tipo">
+          <legend>Tipo</legend>
+          <label><input type="radio" name="tipo" value="CREDITO" checked> Entrada</label>
+          <label><input type="radio" name="tipo" value="DEBITO"> Saída</label>
+        </fieldset>
+        <label>Valor (R$)
+          <input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="erro-valor">
+          <span id="erro-valor" class="erro" role="alert"></span>
+        </label>
+        <label class="larga">Descrição (opcional)
+          <input name="descricao" maxlength="255" autocomplete="off">
+        </label>
+        <button class="principal" id="registrar">Registrar</button>
+      </form>
+
+      <div class="rolagem">
+        <table id="extrato">
+          <caption>Lançamentos do dia</caption>
+          <thead><tr><th>Registro</th><th>Descrição</th><th class="numero">Valor</th><th><span class="oculto">Ação</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="sem-lancamentos" class="nota" hidden>Nenhum lançamento neste dia.</p>
+      <button type="button" id="mais" class="discreto" hidden>Mostrar mais</button>
+    </section>
+
+    <section aria-labelledby="titulo-periodo">
+      <form id="periodo" class="cabecalho" novalidate>
+        <h2 id="titulo-periodo">Saldo por período</h2>
+        <div class="datas">
+          <label>De <input type="date" name="inicio" required></label>
+          <label>até <input type="date" name="fim" required></label>
+          <button class="discreto">Consultar</button>
+          <button type="button" id="csv" class="discreto" disabled>Baixar CSV</button>
+        </div>
+      </form>
+      <label class="nota marcar"><input type="checkbox" id="todos"> Mostrar também os dias sem movimento</label>
+      <p id="erro-periodo" class="erro" role="alert"></p>
+      <p id="sem-movimento" class="nota" hidden>Nenhum movimento no período.</p>
+      <div class="rolagem">
+        <table id="relatorio" hidden>
+          <thead><tr><th>Dia</th><th class="numero secundaria">Saldo inicial</th><th class="numero">Entradas</th><th class="numero">Saídas</th><th class="numero">Saldo final</th><th class="numero secundaria">Lançamentos</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirmacao" aria-labelledby="titulo-confirmacao">
+    <form method="dialog">
+      <h2 id="titulo-confirmacao">Estornar este lançamento?</h2>
+      <p id="detalhe-estorno"></p>
+      <p class="nota">O lançamento original continua no extrato. O estorno entra na data de hoje e não pode ser desfeito.</p>
+      <div class="acoes"><button value="nao" class="discreto">Cancelar</button><button value="sim" class="principal">Estornar</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

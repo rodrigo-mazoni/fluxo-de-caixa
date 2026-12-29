@@ -65,6 +65,8 @@ services:
       # Emissor fixo: o token pedido em localhost é aceito pelos serviços dentro da rede do Compose.
       KC_HOSTNAME: http://localhost:${PORTA_KEYCLOAK:-8180}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Endereço da tela, aceito como destino depois do login (usado no realm importado).
+      PORTA_TELA: ${PORTA_TELA:-8090}
     ports: ["127.0.0.1:${PORTA_KEYCLOAK:-8180}:8080"]
     volumes: ["./infra/keycloak:/opt/keycloak/data/import:ro"]
     # Pronto só quando o realm já emite tokens. A imagem não tem curl.
@@ -123,6 +125,20 @@ services:
       db-consolidado: { condition: service_healthy }
       kafka: { condition: service_healthy }
 
+  # Página estática que repassa a API na mesma origem. Não depende dos serviços para subir.
+  tela:
+    <<: *padrao
+    image: nginx:1.30-alpine
+    mem_limit: 64m
+    ports: ["127.0.0.1:${PORTA_TELA:-8090}:80"]
+    environment:
+      PORTA_KEYCLOAK: ${PORTA_KEYCLOAK:-8180}
+      NGINX_ENVSUBST_FILTER: PORTA_KEYCLOAK
+    volumes:
+      - ./web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./web/pagina:/usr/share/nginx/html:ro
+    healthcheck: { test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/config.json"], interval: 5s, timeout: 3s, retries: 12 }
+
   # docker compose run --rm conciliacao
   conciliacao:
     image: postgres:17-alpine
@@ -143,6 +159,22 @@ services:
     environment:
       AUTENTICACAO: http://keycloak:8080/realms/fluxo-caixa/protocol/openid-connect/token
       CONSOLIDADO: http://consolidado:8082
+
+  # docker compose --profile teste run --rm teste-tela
+  teste-tela:
+    image: mcr.microsoft.com/playwright:v1.64.1-noble
+    profiles: [teste]
+    mem_limit: 1g
+    shm_size: 256m
+    working_dir: /teste
+    command: >-
+      bash -c "cp -r /web/. . && npm install --no-save --no-audit --no-fund --loglevel=error playwright@1.64.1
+      && node --test --test-concurrency=1 --test-reporter=spec testes/"
+    volumes: ["./web:/web:ro"]
+    environment:
+      TELA: http://localhost:${PORTA_TELA:-8090}/
+      INTERNO: http://tela/
+      ENDERECOS: MAP localhost:${PORTA_TELA:-8090} tela:80, MAP localhost:${PORTA_KEYCLOAK:-8180} keycloak:8080
 
 volumes:
   dados-lancamentos:
