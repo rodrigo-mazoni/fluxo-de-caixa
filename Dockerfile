@@ -8,7 +8,7 @@ COPY consolidado-service/pom.xml consolidado-service/
 COPY ${SERVICO}/src ${SERVICO}/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl ${SERVICO} -am package -DskipTests
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 ARG SERVICO
 RUN useradd --system --uid 10001 app
 COPY scripts/saude.sh /saude.sh
