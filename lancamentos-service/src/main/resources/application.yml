@@ -88,3 +88,5 @@ app:
     intervalo-medicao: PT15S
     tamanho-lote: 200
     dias-retencao: 7
+    espera-expurgo: PT2M
+    intervalo-expurgo: PT24H

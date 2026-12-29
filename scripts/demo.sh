@@ -3,11 +3,13 @@
 # quando ele volta, o saldo se atualiza sozinho. Requer: docker compose up -d --build
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export COMPOSE_IGNORE_ORPHANS=1 # a observabilidade é opcional e fica em outro arquivo
 if [ -f .env ]; then . ./.env; fi
 LANC=http://localhost:${PORTA_LANCAMENTOS:-8081}/api/v1/lancamentos
 CONS=http://localhost:${PORTA_CONSOLIDADO:-8082}/api/v1/consolidados
 TOKEN_URL=http://localhost:${PORTA_KEYCLOAK:-8180}/realms/fluxo-caixa/protocol/openid-connect/token
-HOJE=$(TZ=America/Sao_Paulo date +%F)
+# "BRT3" (UTC-3) em vez de America/Sao_Paulo: o Git Bash não tem a lista de fusos e usaria UTC, adiantando o dia às 21h.
+HOJE=$(TZ=BRT3 date +%F)
 
 token() {
   curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id="$1" -d client_secret="$1-segredo-local" |

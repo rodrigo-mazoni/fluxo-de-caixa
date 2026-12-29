@@ -7,16 +7,20 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import br.com.fluxocaixa.lancamentos.infrastructure.messaging.OutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,6 +30,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +57,9 @@ class LancamentosIT extends TesteDeIntegracao {
     JsonMapper json;
     @Autowired
     OutboxRepository outbox;
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping rotas;
 
     private final UUID loja = UUID.randomUUID();
 
@@ -74,6 +82,7 @@ class LancamentosIT extends TesteDeIntegracao {
         ConsumerRecord<String, String> registro = aguardarEvento(loja);
         assertThat(new String(registro.headers().lastHeader("traceparent").value(), StandardCharsets.UTF_8))
                 .matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]");
+        Contrato.conferirEvento(registro.value());
         JsonNode evento = json.readTree(registro.value());
         assertThat(evento.get("lancamentoId").asString()).isEqualTo(id);
         assertThat(evento.get("valor").asString()).isEqualTo("150.75");
@@ -119,7 +128,59 @@ class LancamentosIT extends TesteDeIntegracao {
                 .as("ano digitado errado").isEqualTo(422);
         assertThat(api.registrar("k", VENDA.replace("Venda", "a\\u0000b")).statusCode())
                 .as("caractere nulo").isEqualTo(422);
+        assertThat(api.registrar("k", VENDA.replace("Venda", "a\\ud800b")).statusCode())
+                .as("metade de um par Unicode").isEqualTo(422);
         assertThat(api.obter("?data=%2B999999999-01-01").statusCode()).as("extrato").isEqualTo(422);
+    }
+
+    @Test
+    void oErroApontaOCampoEOMotivo() {
+        ApiLancamentos api = api(loja, TODOS);
+
+        assertThat(erros(api.registrar("k", "{\"valor\":-1}")))
+                .containsOnlyKeys("tipo", "valor", "data").containsEntry("tipo", "Informe CREDITO ou DEBITO.");
+        assertThat(erros(api.registrar("k", VENDA.replace("CREDITO", "PIX")))).containsOnlyKeys("tipo");
+        assertThat(erros(api.registrar("k", VENDA.replace("2026-01-10", "10/01/2026")))).containsOnlyKeys("data");
+        assertThat(erros(api.registrar(null, VENDA))).containsOnlyKeys("Idempotency-Key");
+        assertThat(erros(api.registrar("k".repeat(101), VENDA))).containsOnlyKeys("Idempotency-Key");
+        assertThat(erros(api.obter(""))).containsOnlyKeys("data");
+        assertThat(erros(api.obter("?data=2026-01-10&limite=201"))).containsOnlyKeys("limite");
+        assertThat(erros(api.obter("/nao-e-uuid"))).containsOnlyKeys("id");
+        assertThat(corpo(api.registrar("k", "{")).get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
+    }
+
+    private Map<String, String> erros(HttpResponse<String> r) {
+        assertThat(r.statusCode()).isEqualTo(400);
+        return corpo(r).get("erros").valueStream()
+                .collect(Collectors.toMap(e -> e.get("campo").asString(), e -> e.get("mensagem").asString()));
+    }
+
+    @Test
+    void asRotasSaoAsDoContrato() {
+        Contrato.conferirRotas(rotas, "/api/v1/lancamentos");
+    }
+
+    /** A reconstrução do saldo monta o evento em SQL: precisa ser o mesmo que o serviço publica. */
+    @Test
+    void republicarOHistoricoGeraOMesmoEvento() throws Exception {
+        UUID id = UUID.fromString(corpo(api(loja, TODOS).registrar("k1", VENDA)).get("id").asString());
+        JsonNode original = json.readTree(payload(id));
+        jdbc.update("DELETE FROM outbox WHERE evento_id = ?", id);
+
+        jdbc.execute(Files.readString(Path.of("..", "docs", "operacao", "republicar-historico.sql")));
+
+        String republicado = payload(id);
+        Contrato.conferirEvento(republicado);
+        JsonNode novo = json.readTree(republicado);
+        assertThat(novo.propertyNames()).containsExactlyInAnyOrderElementsOf(original.propertyNames());
+        original.propertyNames().stream().filter(campo -> !campo.equals("ocorridoEm"))
+                .forEach(campo -> assertThat(novo.get(campo)).as(campo).isEqualTo(original.get(campo)));
+        assertThat(Instant.parse(novo.get("ocorridoEm").asString()))
+                .isEqualTo(Instant.parse(original.get("ocorridoEm").asString()));
+    }
+
+    private String payload(UUID evento) {
+        return jdbc.queryForObject("SELECT payload FROM outbox WHERE evento_id = ?", String.class, evento);
     }
 
     @Test

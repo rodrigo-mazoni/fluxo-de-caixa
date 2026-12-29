@@ -33,7 +33,8 @@ public class OutboxManutencao {
         pendencia = outbox.pendencia();
     }
 
-    @Scheduled(cron = "0 30 3 * * *", zone = "America/Sao_Paulo")
+    // Logo após a partida e depois a cada intervalo. Horário fixo não serve: a máquina pode estar desligada nele.
+    @Scheduled(initialDelayString = "${app.outbox.espera-expurgo}", fixedDelayString = "${app.outbox.intervalo-expurgo}")
     public void expurgar() {
         log.info("Outbox: {} eventos publicados foram expurgados", outbox.expurgar(diasRetencao));
     }

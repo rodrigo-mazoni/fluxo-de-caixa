@@ -1,5 +1,6 @@
 package br.com.fluxocaixa.lancamentos.infrastructure.config;
 
+import br.com.fluxocaixa.lancamentos.infrastructure.web.ErrosDeSeguranca;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SegurancaConfig {
 
     @Bean
-    SecurityFilterChain filtros(HttpSecurity http) throws Exception {
+    SecurityFilterChain filtros(HttpSecurity http, ErrosDeSeguranca erros) throws Exception {
         return http
                 // API sem cookies nem sessão: não há credencial ambiente para um CSRF explorar.
                 .csrf(csrf -> csrf.disable())
@@ -28,7 +29,9 @@ public class SegurancaConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/lancamentos/**")
                             .hasAuthority("SCOPE_lancamentos.leitura")
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(erros).accessDeniedHandler(erros))
+                .exceptionHandling(e -> e.authenticationEntryPoint(erros).accessDeniedHandler(erros))
                 .build();
     }
 }

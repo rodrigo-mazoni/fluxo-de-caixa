@@ -379,6 +379,96 @@
           "legendFormat": ""
         }
       ]
+    },
+    {
+      "id": 10,
+      "title": "Requisições sem erro 5xx (30 dias)",
+      "description": "Objetivo: lançamentos 99,9%; consolidado 99,5%. Conta só o tempo com a observabilidade ligada.",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.995
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - (sum by (aplicacao) (increase(http_server_requests_seconds_count{status=~\"5..\"}[30d])) or 0 * sum by (aplicacao) (increase(http_server_requests_seconds_count[30d]))) / sum by (aplicacao) (increase(http_server_requests_seconds_count[30d]))",
+          "legendFormat": "{{aplicacao}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Saldo atualizado em até 5 s (30 dias)",
+      "description": "Objetivo: 95% dos lançamentos.",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(consolidado_atraso_seconds_bucket{le=\"5.0\"}[30d])) / sum(increase(consolidado_atraso_seconds_count[30d]))",
+          "legendFormat": "{{aplicacao}}"
+        }
+      ]
     }
   ]
 }

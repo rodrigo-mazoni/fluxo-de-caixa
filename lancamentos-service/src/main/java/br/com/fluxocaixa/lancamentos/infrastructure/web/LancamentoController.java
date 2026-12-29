@@ -41,7 +41,8 @@ public class LancamentoController {
 
     @PostMapping
     public ResponseEntity<LancamentoResponse> registrar(
-            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String chave,
+            @RequestHeader("Idempotency-Key") @NotBlank(message = "Não pode ser vazio.")
+            @Size(max = 100, message = "Aceita no máximo 100 caracteres.") String chave,
             @Valid @RequestBody LancamentoRequest corpo) {
         return responder(servico.registrar(new NovoLancamento(comerciante.id(), chave, corpo.tipo(),
                 corpo.valor(), corpo.data(), corpo.descricao())));
@@ -59,8 +60,9 @@ public class LancamentoController {
 
     @GetMapping
     public PaginaResponse listar(@RequestParam("data") LocalDate data,
-                                 @RequestParam(name = "cursor", defaultValue = "0") @Min(0) long cursor,
-                                 @RequestParam(name = "limite", defaultValue = "50") @Min(1) @Max(200) int limite) {
+                                 @RequestParam(name = "cursor", defaultValue = "0") @Min(value = 0, message = "Não pode ser negativo.") long cursor,
+                                 @RequestParam(name = "limite", defaultValue = "50") @Min(value = 1, message = "Deve estar entre 1 e 200.")
+                                 @Max(value = 200, message = "Deve estar entre 1 e 200.") int limite) {
         PaginaLancamentos pagina = servico.listar(comerciante.id(), data, cursor, limite);
         return new PaginaResponse(pagina.itens().stream().map(LancamentoResponse::de).toList(),
                 pagina.proximoCursor());

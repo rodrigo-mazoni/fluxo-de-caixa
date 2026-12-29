@@ -7,11 +7,13 @@ import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import org.testcontainers.kafka.KafkaContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -54,6 +56,9 @@ class ConsolidadoIT extends TesteDeIntegracao {
     MeterRegistry metricas;
     @Autowired
     SaldoDiarioJdbcRepository saldos;
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping rotas;
 
     private final UUID loja = UUID.randomUUID();
 
@@ -128,6 +133,33 @@ class ConsolidadoIT extends TesteDeIntegracao {
     }
 
     @Test
+    void umaLojaNaoVeOSaldoDaOutra() throws Exception {
+        publicar(evento("CREDITO", "10.00", "2026-01-10"));
+        aguardarQuantidade("2026-01-10", 1);
+
+        JsonNode outra = json.readTree(get(UUID.randomUUID(), "/2026-01-10", LEITURA).body());
+
+        assertThat(outra.get("atualizadoEm").isNull()).isTrue();
+        assertThat(outra.get("dias").get(0).get("quantidadeLancamentos").asLong()).isZero();
+        assertThat(outra.get("dias").get(0).get("saldoFinal").decimalValue()).isZero();
+    }
+
+    @Test
+    void asRotasSaoAsDoContrato() {
+        Contrato.conferirRotas(rotas, "/api/v1/consolidados");
+    }
+
+    @Test
+    void oErroApontaOParametroEOMotivo() throws Exception {
+        JsonNode formato = json.readTree(get("?inicio=2026-01-01&fim=ontem", LEITURA).body());
+        assertThat(formato.get("codigo").asString()).isEqualTo("REQUISICAO_INVALIDA");
+        assertThat(formato.get("erros").get(0).get("campo").asString()).isEqualTo("fim");
+
+        JsonNode ausente = json.readTree(get("?inicio=2026-01-01", LEITURA).body());
+        assertThat(ausente.get("erros").get(0).get("campo").asString()).isEqualTo("fim");
+    }
+
+    @Test
     void validaOPeriodo() throws Exception {
         assertThat(get("?inicio=2026-01-02&fim=2026-01-01", LEITURA).statusCode()).isEqualTo(422);
         assertThat(get("/-999999999-01-01", LEITURA).statusCode()).isEqualTo(422);
@@ -169,12 +201,16 @@ class ConsolidadoIT extends TesteDeIntegracao {
     }
 
     private HttpResponse<String> get(String caminho, String escopos) throws Exception {
+        return get(loja, caminho, escopos);
+    }
+
+    private HttpResponse<String> get(UUID comerciante, String caminho, String escopos) throws Exception {
         HttpRequest.Builder r = HttpRequest.newBuilder(
                 URI.create("http://localhost:" + porta + "/api/v1/consolidados" + caminho)).GET();
         if (escopos != null) {
-            r.header("Authorization", "Bearer " + token(loja, escopos));
+            r.header("Authorization", "Bearer " + token(comerciante, escopos));
         }
-        return HTTP.send(r.build(), HttpResponse.BodyHandlers.ofString());
+        return Contrato.conferir(HTTP.send(r.build(), HttpResponse.BodyHandlers.ofString()));
     }
 
     private static boolean chegouNaDlq(String esperado) {

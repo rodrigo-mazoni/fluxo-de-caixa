@@ -20,7 +20,9 @@ public class ExpurgoDeEventos {
         this.diasRetencao = diasRetencao;
     }
 
-    @Scheduled(cron = "0 0 4 * * *", zone = "America/Sao_Paulo")
+    // Horário fixo não serve: a máquina pode estar desligada nele. A espera inicial dá tempo de o Kafka apagar
+    // o que venceu com a máquina desligada; esquecer a marca antes disso permitiria somar o evento de novo.
+    @Scheduled(initialDelayString = "${app.eventos.espera-expurgo}", fixedDelayString = "${app.eventos.intervalo-expurgo}")
     public void expurgar() {
         log.info("{} marcas de evento processado foram expurgadas", saldos.expurgarEventos(diasRetencao));
     }

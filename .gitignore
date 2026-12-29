@@ -4,6 +4,7 @@ target/
 .vscode/
 .env
 *.dump
+backups/
 
 # Arquivos de assistentes de IA: ficam só na máquina de cada um
 .claude/

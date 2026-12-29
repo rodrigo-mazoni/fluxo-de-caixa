@@ -59,6 +59,7 @@ No dia a dia:
 |---|---|
 | Parar, mantendo os dados | `docker compose down` |
 | Ligar de novo | `docker compose up -d --wait` |
+| Refazer o saldo a partir dos lançamentos | `./scripts/reconstruir.sh` |
 | Parar e **apagar todos os dados** | `docker compose down -v` |
 
 ## Usar a API
@@ -85,6 +86,13 @@ curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization
 | `GET /api/v1/consolidados?inicio=&fim=` | Saldo por dia em um período de até 93 dias |
 
 
+Um erro diz o que corrigir:
+
+```json
+{"status":400,"title":"Bad Request","detail":"Há campos ausentes ou inválidos; veja \"erros\".",
+ "codigo":"REQUISICAO_INVALIDA","erros":[{"campo":"valor","mensagem":"Deve ser maior que zero; o sinal é dado pelo tipo."}]}
+```
+
 ## Testes
 
 ```bash
@@ -106,6 +114,6 @@ docker compose run --rm conciliacao                        # confere os dois ban
 lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
 infra/                  Keycloak, Prometheus e Grafana
-scripts/                demonstração, conciliação e teste de carga
+scripts/                demonstração, conciliação, backup, reconstrução e carga
 ```
 

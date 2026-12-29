@@ -6,7 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 
-/** Cliente HTTP mínimo dos testes. */
+/** Cliente HTTP mínimo dos testes. Toda resposta é conferida com o contrato publicado. */
 record ApiLancamentos(int porta, String token) {
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
@@ -36,7 +36,7 @@ record ApiLancamentos(int porta, String token) {
 
     private static HttpResponse<String> enviar(HttpRequest.Builder r) {
         try {
-            return HTTP.send(r.build(), HttpResponse.BodyHandlers.ofString());
+            return Contrato.conferir(HTTP.send(r.build(), HttpResponse.BodyHandlers.ofString()));
         } catch (IOException e) {
             throw new IllegalStateException(e);
         } catch (InterruptedException e) {

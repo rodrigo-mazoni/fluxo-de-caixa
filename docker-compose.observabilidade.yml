@@ -12,7 +12,13 @@ services:
     image: prom/prometheus:v3.5.0
     mem_limit: 256m
     ports: ["127.0.0.1:9090:9090"]
-    volumes: ["./infra/prometheus:/etc/prometheus:ro"]
+    # Os objetivos de serviço são de 30 dias: o histórico precisa durar mais que isso e sobreviver ao "down".
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=35d
+      - --storage.tsdb.retention.size=1GB
+    volumes: ["./infra/prometheus:/etc/prometheus:ro", "dados-prometheus:/prometheus"]
 
   grafana:
     image: grafana/grafana:13.4.1
@@ -29,3 +35,6 @@ services:
     image: jaegertracing/jaeger:2.23.0
     mem_limit: 256m
     ports: ["127.0.0.1:16686:16686"]
+
+volumes:
+  dados-prometheus:

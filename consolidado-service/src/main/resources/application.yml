@@ -86,3 +86,6 @@ app:
     particoes: 6
   eventos:
     dias-retencao: 30
+    # O Kafka procura mensagens vencidas a cada 5 minutos.
+    espera-expurgo: PT15M
+    intervalo-expurgo: PT24H

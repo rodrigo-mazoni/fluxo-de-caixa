@@ -94,7 +94,9 @@ public record Lancamento(
         if (texto.length() > DESCRICAO_MAXIMA) {
             throw new RegraDeNegocioException("DESCRICAO_LONGA", "A descrição aceita no máximo 255 caracteres.");
         }
-        if (texto.indexOf('\0') >= 0) {
+        // Metade de um par Unicode não existe em UTF-8: o banco guardaria outro texto e a repetição daria conflito.
+        boolean parIncompleto = texto.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE);
+        if (texto.indexOf('\0') >= 0 || parIncompleto) {
             throw new RegraDeNegocioException("DESCRICAO_INVALIDA", "A descrição contém um caractere não permitido.");
         }
         return texto;

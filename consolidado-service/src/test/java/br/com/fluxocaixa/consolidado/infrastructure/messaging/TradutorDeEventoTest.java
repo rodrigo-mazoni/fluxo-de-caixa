@@ -1,5 +1,6 @@
 package br.com.fluxocaixa.consolidado.infrastructure.messaging;
 
+import br.com.fluxocaixa.consolidado.Contrato;
 import br.com.fluxocaixa.consolidado.domain.LancamentoRegistrado;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,16 +13,17 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Teste de contrato do lado consumidor: o exemplo é o mesmo publicado em docs/contratos. */
+/** Teste de contrato do lado consumidor: o exemplo é lido do próprio docs/contratos. */
 class TradutorDeEventoTest {
 
-    private static final String EXEMPLO = """
-            {"eventoId":"7b0c7f0e-3c39-4a0e-9d0a-0f6f1f6b2a11","versao":1,"ocorridoEm":"2026-01-10T13:45:00Z",
-             "lancamentoId":"7b0c7f0e-3c39-4a0e-9d0a-0f6f1f6b2a11",
-             "comercianteId":"11111111-1111-4111-8111-111111111111",
-             "tipo":"DEBITO","valor":"150.75","data":"2026-01-10"}""";
+    private static final String EXEMPLO = Contrato.exemploDeEvento();
 
     private final TradutorDeEvento tradutor = new TradutorDeEvento(JsonMapper.builder().build());
+
+    @Test
+    void oExemploPublicadoSegueOProprioSchema() {
+        Contrato.conferirEvento(EXEMPLO);
+    }
 
     @Test
     void traduzOContratoV1() {
