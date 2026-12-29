@@ -10,7 +10,7 @@ x-padrao: &padrao
 services:
   db-lancamentos:
     <<: *padrao
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     mem_limit: 192m
     volumes: ["dados-lancamentos:/var/lib/postgresql/data"]
     environment: { POSTGRES_DB: lancamentos, POSTGRES_USER: lancamentos, POSTGRES_PASSWORD: lancamentos }
@@ -20,7 +20,7 @@ services:
   # Banco próprio: a queda ou a sobrecarga do consolidado não alcança os lançamentos.
   db-consolidado:
     <<: *padrao
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     mem_limit: 192m
     volumes: ["dados-consolidado:/var/lib/postgresql/data"]
     environment: { POSTGRES_DB: consolidado, POSTGRES_USER: consolidado, POSTGRES_PASSWORD: consolidado }
@@ -141,7 +141,7 @@ services:
 
   # docker compose run --rm conciliacao
   conciliacao:
-    image: postgres:17-alpine
+    image: postgres:19-alpine
     profiles: [conciliacao]
     entrypoint: ["bash", "/scripts/conciliar.sh"]
     volumes: ["./scripts:/scripts:ro"]
