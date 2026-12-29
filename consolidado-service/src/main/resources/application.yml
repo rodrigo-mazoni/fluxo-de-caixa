@@ -25,6 +25,9 @@ spring:
   kafka:
     bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
     admin:
+      # Só cria os tópicos. O padrão somava 40 s à partida quando o Kafka estava fora.
+      operation-timeout: 5s
+      close-timeout: 1s
       properties:
         # O padrão (rebootstrap) repete sem pausa quando o Kafka está fora na partida: gasta CPU e enche o log.
         metadata.recovery.strategy: none

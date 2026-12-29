@@ -6,11 +6,15 @@ import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.TestPropertySource;
 
+import java.time.Duration;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,7 +25,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * e, portanto, sem o consolidado, que só é alcançado através dele.
  */
 @TestPropertySource(properties = "spring.kafka.bootstrap-servers=localhost:1")
+@Import(KafkaForaDoArIT.TempoDePartida.class)
 class KafkaForaDoArIT extends TesteDeIntegracao {
+
+    static class TempoDePartida {
+        private Duration ate;
+
+        @EventListener
+        void pronto(ApplicationReadyEvent evento) {
+            ate = evento.getTimeTaken();
+        }
+    }
 
     @LocalServerPort
     int porta;
@@ -29,6 +43,8 @@ class KafkaForaDoArIT extends TesteDeIntegracao {
     JdbcTemplate jdbc;
     @Autowired
     KafkaAdmin administracao;
+    @Autowired
+    TempoDePartida partida;
 
     @Test
     void continuaRegistrandoEGuardaOsEventosParaDepois() {
@@ -42,6 +58,12 @@ class KafkaForaDoArIT extends TesteDeIntegracao {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE chave = ? AND publicado_em IS NULL",
                 Long.class, loja.toString())).isEqualTo(10);
+    }
+
+    /** Religar o serviço durante uma queda do Kafka não pode deixar os lançamentos fora do ar. */
+    @Test
+    void ligaSemEsperarPeloKafka() {
+        assertThat(partida.ate).isLessThan(Duration.ofSeconds(25));
     }
 
     /** O padrão do cliente Kafka 4 repete sem pausa: eram mais de mil linhas de log por segundo. */
