@@ -28,7 +28,7 @@
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
     <!-- Correções de segurança que o cliente do Kafka ainda não traz. Remover quando ele trouxer. -->
     <snappy.version>1.1.10.9</snappy.version>
-    <lz4.version>1.11.4</lz4.version>
+    <lz4.version>1.17.0</lz4.version>
   </properties>
 
   <dependencyManagement>
