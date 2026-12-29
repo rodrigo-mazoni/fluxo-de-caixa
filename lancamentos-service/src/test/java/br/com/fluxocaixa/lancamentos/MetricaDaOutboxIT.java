@@ -1,22 +1,21 @@
 package br.com.fluxocaixa.lancamentos;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.RETURNS_DEFAULTS;
+import static org.mockito.Mockito.mock;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.convention.TestBean;
 
 /** O alerta principal depende desta métrica: ela não pode parar enquanto o publicador está ocupado. */
 @TestPropertySource(properties = {"spring.kafka.bootstrap-servers=localhost:1",
@@ -27,21 +26,30 @@ class MetricaDaOutboxIT extends TesteDeIntegracao {
     JdbcTemplate jdbc;
     @Autowired
     MeterRegistry metricas;
-    @MockitoBean
+    @TestBean
     KafkaTemplate<String, String> kafka;
+
+    private static final CountDownLatch OCUPADO = new CountDownLatch(1);
+    private static final CompletableFuture<SendResult<String, String>> SEM_RESPOSTA = new CompletableFuture<>();
+
+    /** Nasce pronto: o publicador começa junto com o serviço, e configurar o simulado depois seria uma corrida. */
+    @SuppressWarnings("unchecked")
+    static KafkaTemplate<String, String> kafka() {
+        return mock(KafkaTemplate.class, chamada -> {
+            if (!chamada.getMethod().getName().equals("send")) {
+                return RETURNS_DEFAULTS.answer(chamada);
+            }
+            OCUPADO.countDown();
+            return SEM_RESPOSTA;
+        });
+    }
 
     @Test
     void continuaMedindoComOPublicadorOcupado() throws Exception {
-        var semResposta = new CompletableFuture<SendResult<String, String>>();
-        var ocupado = new CountDownLatch(1);
-        when(kafka.send(any(ProducerRecord.class))).thenAnswer(envio -> {
-            ocupado.countDown();
-            return semResposta;
-        });
         inserir(1);
         try {
-            assertThat(ocupado.await(10, TimeUnit.SECONDS)).as("publicador ocupado").isTrue();
-            // Só agora a contagem é estável: outra classe pode ter deixado eventos, publicados até aqui.
+            assertThat(OCUPADO.await(10, TimeUnit.SECONDS)).as("publicador ocupado").isTrue();
+            // Outra classe pode ter deixado eventos no banco; sem resposta do Kafka, nenhum sai da fila.
             long esperado = pendentes() + 5;
             inserir(5);
             Instant limite = Instant.now().plusSeconds(5);
@@ -50,7 +58,7 @@ class MetricaDaOutboxIT extends TesteDeIntegracao {
             }
             assertThat(medido()).isEqualTo(esperado);
         } finally {
-            semResposta.complete(null);
+            SEM_RESPOSTA.complete(null);
         }
     }
 
