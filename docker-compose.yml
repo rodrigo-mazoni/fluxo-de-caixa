@@ -186,7 +186,7 @@ services:
 
   # docker compose --profile carga run --rm carga
   carga:
-    image: grafana/k6:1.3.0
+    image: grafana/k6:2.4.0
     profiles: [carga]
     # Caminho sem "/" no início: o Git Bash do Windows trocaria "/scripts" por uma pasta do Windows.
     working_dir: /
