@@ -6,18 +6,18 @@ updates:
     groups:
       correcoes: { update-types: [minor, patch] }
   - package-ecosystem: docker
-    directories: [/, /infra/kafka]
+    directories: [/, /infra/kafka, /infra/postgres, /infra/nginx]
     schedule: { interval: weekly }
     ignore:
       # Trocar a versão do Java é uma decisão do projeto, feita junto com java.version no pom.xml.
       - { dependency-name: eclipse-temurin, update-types: [version-update:semver-major] }
       - { dependency-name: maven }
+      # Uma versão principal nova do PostgreSQL não abre os dados da anterior: exige migração.
+      - { dependency-name: postgres, update-types: [version-update:semver-major] }
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
     ignore:
-      # Uma versão principal nova do PostgreSQL não abre os dados da anterior: exige migração.
-      - { dependency-name: postgres, update-types: [version-update:semver-major] }
       # Precisa mudar junto com a versão instalada pelo teste da tela, no mesmo arquivo.
       - { dependency-name: playwright }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

@@ -485,7 +485,7 @@ Região Brazil South, [preços públicos](https://prices.azure.com/api/retail/pr
 lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
 web/                    tela, nginx e testes da tela
-infra/                  Keycloak, imagem e permissões do Kafka, Prometheus e Grafana
+infra/                  Keycloak, imagens corrigidas de Kafka, PostgreSQL e nginx, permissões do Kafka, Prometheus e Grafana
 scripts/                demonstração, proteções, conciliação, backup, reconstrução, carga e escala
 contratos/              API (OpenAPI) e evento (JSON Schema), conferidos pelos testes
 ```

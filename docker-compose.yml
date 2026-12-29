@@ -20,7 +20,7 @@ x-servico: &servico
 # A imagem do PostgreSQL inicia como root, só para ajustar o dono da pasta de dados e trocar de usuário.
 x-banco: &banco
   <<: *padrao
-  image: postgres:17-alpine
+  build: infra/postgres
   mem_limit: 192m
   cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
 
@@ -162,7 +162,7 @@ services:
     read_only: true
     tmpfs: ["/tmp", "/run", "/var/cache/nginx", "/etc/nginx/conf.d"]
     cap_add: [CHOWN, NET_BIND_SERVICE, SETGID, SETUID]
-    image: nginx:1.31-alpine
+    build: infra/nginx
     mem_limit: 64m
     ports: ["127.0.0.1:${PORTA_TELA:-8090}:80"]
     environment:
@@ -175,7 +175,7 @@ services:
 
   # docker compose run --rm conciliacao
   conciliacao:
-    image: postgres:17-alpine
+    build: infra/postgres
     profiles: [conciliacao]
     entrypoint: ["bash", "/scripts/conciliar.sh"]
     volumes: ["./scripts:/scripts:ro"]
