@@ -1,14 +1,20 @@
 package br.com.fluxocaixa.lancamentos;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.test.context.TestPropertySource;
 
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Prova o requisito não funcional central com folga: o serviço de lançamentos funciona sem o Kafka
@@ -21,6 +27,8 @@ class KafkaForaDoArIT extends TesteDeIntegracao {
     int porta;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    KafkaAdmin administracao;
 
     @Test
     void continuaRegistrandoEGuardaOsEventosParaDepois() {
@@ -34,5 +42,23 @@ class KafkaForaDoArIT extends TesteDeIntegracao {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE chave = ? AND publicado_em IS NULL",
                 Long.class, loja.toString())).isEqualTo(10);
+    }
+
+    /** O padrão do cliente Kafka 4 repete sem pausa: eram mais de mil linhas de log por segundo. */
+    @Test
+    void naoInsisteSemPausaAoCriarOsTopicos() {
+        var registros = new ListAppender<ILoggingEvent>();
+        var kafka = (Logger) LoggerFactory.getLogger("org.apache.kafka.clients");
+        registros.start();
+        kafka.addAppender(registros);
+        administracao.setOperationTimeout(3);
+        administracao.setCloseTimeout(1);
+        try {
+            assertThatThrownBy(administracao::initialize).hasMessageContaining("Could not configure topics");
+        } finally {
+            kafka.detachAppender(registros);
+        }
+
+        assertThat(registros.list).hasSizeBetween(1, 200);
     }
 }

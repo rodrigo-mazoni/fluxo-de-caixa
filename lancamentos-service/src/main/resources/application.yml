@@ -24,6 +24,10 @@ spring:
       query-timeout: 5s
   kafka:
     bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
+    admin:
+      properties:
+        # O padrão (rebootstrap) repete sem pausa quando o Kafka está fora na partida: gasta CPU e enche o log.
+        metadata.recovery.strategy: none
     producer:
       acks: all
       properties:

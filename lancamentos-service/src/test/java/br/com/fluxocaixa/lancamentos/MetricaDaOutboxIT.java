@@ -2,13 +2,13 @@ package br.com.fluxocaixa.lancamentos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,17 +33,22 @@ class MetricaDaOutboxIT extends TesteDeIntegracao {
     @Test
     void continuaMedindoComOPublicadorOcupado() throws Exception {
         var semResposta = new CompletableFuture<SendResult<String, String>>();
-        when(kafka.send(any(ProducerRecord.class))).thenReturn(semResposta);
-        long antes = pendentes();
+        var ocupado = new CountDownLatch(1);
+        when(kafka.send(any(ProducerRecord.class))).thenAnswer(envio -> {
+            ocupado.countDown();
+            return semResposta;
+        });
         inserir(1);
-        verify(kafka, timeout(10_000).atLeastOnce()).send(any(ProducerRecord.class));
         try {
+            assertThat(ocupado.await(10, TimeUnit.SECONDS)).as("publicador ocupado").isTrue();
+            // Só agora a contagem é estável: outra classe pode ter deixado eventos, publicados até aqui.
+            long esperado = pendentes() + 5;
             inserir(5);
             Instant limite = Instant.now().plusSeconds(5);
-            while (medido() < antes + 6 && Instant.now().isBefore(limite)) {
+            while (medido() != esperado && Instant.now().isBefore(limite)) {
                 Thread.sleep(100);
             }
-            assertThat(medido()).isEqualTo(antes + 6);
+            assertThat(medido()).isEqualTo(esperado);
         } finally {
             semResposta.complete(null);
         }
