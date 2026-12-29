@@ -34,6 +34,9 @@ flowchart LR
 | Lançamentos no ar com o consolidado fora | Outbox transacional + Kafka + bancos separados | `KafkaForaDoArIT` e `scripts/demo.sh` |
 | Saldo igual à soma dos lançamentos | Conciliação independente entre os dois bancos | `scripts/conciliar.sh` |
 | 50 req/s com até 5% de perda | Leitura de uma projeção pronta, serviço sem estado | `scripts/carga.js` (limite de 1%) |
+| 50 lançamentos por segundo, sem perder nenhum | Uma transação local por registro; o restante é assíncrono | `scripts/carga-lancamentos.js` |
+| Saber quem registrou cada valor | Autor vindo do token, gravado no livro imutável | `guardaQuemRegistrouEQuemEstornou` |
+| Resistir a uso indevido | Permissão mínima no banco e no Kafka, limite de requisições | `scripts/protecoes.sh` |
 | Continuar atendendo se uma cópia cair | Cópias do consolidado com a carga dividida pelo nginx | `scripts/escala.sh` |
 
 Onde está cada item pedido no enunciado:
@@ -58,9 +61,10 @@ Em um notebook, com o Docker limitado a 4 GB de memória:
 
 | Situação | Exigido | Medido | Como repetir |
 |---|---|---|---|
-| Consolidado sob 50 req/s, com uma de duas cópias derrubada no meio | Até 5% de perda | 0 falhas em 3.002 consultas; 95% em até 10 ms | `./scripts/escala.sh` |
+| Consolidado sob 50 req/s, com uma de duas cópias derrubada no meio | Até 5% de perda | 0 falhas em 3.002 consultas; 95% em até 9 ms | `./scripts/escala.sh` |
+| Registro sob 50 lançamentos por segundo | Nenhuma perda | 1.500 de 1.500 gravados; 95% em até 26 ms | `docker compose --profile carga run --rm carga run scripts/carga-lancamentos.js` |
 | Consolidado e o banco dele parados | Lançamentos no ar | Todos registrados; o saldo se corrigiu ao religar | `./scripts/demo.sh` |
-| Serviço de lançamentos religado com o Kafka parado | Lançamentos no ar | Registrando de novo em 12 s | `KafkaForaDoArIT` |
+| Serviço de lançamentos religado com o Kafka parado | Lançamentos no ar | Registrando de novo em 11 s | `KafkaForaDoArIT` |
 | Soma dos lançamentos comparada ao saldo | Iguais | Sem divergência depois de todos os testes acima | `docker compose run --rm conciliacao` |
 
 ## Rodar localmente
@@ -88,11 +92,12 @@ Na tela dá para registrar entradas e saídas, estornar, ver o extrato e o saldo
 | Serviço | Endereço |
 |---|---|
 | Tela web | http://localhost:8090 |
-| Lançamentos | http://localhost:8081 |
-| Consolidado | http://localhost:8082 |
+| API dos dois serviços | http://localhost:8090/api/v1 |
 | Keycloak (emissor de tokens) | http://localhost:8180 |
 
-Se alguma porta estiver ocupada, crie um arquivo `.env` com `PORTA_TELA`, `PORTA_LANCAMENTOS`, `PORTA_CONSOLIDADO`, `PORTA_KEYCLOAK` ou `PORTA_GRAFANA`.
+Para mudar portas ou senhas, copie [`.env.exemplo`](.env.exemplo) para `.env` antes da primeira partida.
+
+**Já usava uma versão anterior?** Rode `docker compose up -d --build --wait`: os dados são mantidos e os bancos se atualizam sozinhos. As portas 8081 e 8082 deixaram de existir; a API agora fica só em 8090.
 
 Para acrescentar métricas, painel e rastros:
 
@@ -119,11 +124,11 @@ TOKEN=$(curl -s http://localhost:8180/realms/fluxo-caixa/protocol/openid-connect
   -d grant_type=client_credentials -d client_id=loja-a -d client_secret=loja-a-segredo-local \
   | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
 
-curl -i http://localhost:8081/api/v1/lancamentos \
+curl -i http://localhost:8090/api/v1/lancamentos \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: venda-001" -H "Content-Type: application/json" \
   -d '{"tipo":"CREDITO","valor":150.75,"data":"2026-01-10","descricao":"Venda balcão"}'
 
-curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization: Bearer $TOKEN"
+curl -s "http://localhost:8090/api/v1/consolidados/2026-01-10" -H "Authorization: Bearer $TOKEN"
 ```
 
 | Método e rota | Função |
@@ -135,7 +140,7 @@ curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization
 | `GET /api/v1/consolidados/{data}` | Saldo de um dia |
 | `GET /api/v1/consolidados?inicio=&fim=` | Saldo por dia em um período de até 93 dias |
 
-Todas as rotas exigem token. Existe um segundo comerciante, `loja-b` (segredo `loja-b-segredo-local`), para conferir o isolamento. O contrato completo está em [openapi.yaml](contratos/openapi.yaml), e os testes de integração conferem cada resposta com ele.
+Todas as rotas exigem token e, acima de 200 requisições por segundo, respondem 429. Existe um segundo comerciante, `loja-b` (segredo `loja-b-segredo-local`), para conferir o isolamento. O contrato completo está em [openapi.yaml](contratos/openapi.yaml), e os testes de integração conferem cada resposta com ele.
 
 Um erro diz o que corrigir:
 
@@ -151,32 +156,53 @@ Um erro diz o que corrigir:
 ./mvnw verify    # inclui integração com PostgreSQL e Kafka reais; requer também Docker
 
 docker compose --profile carga run --rm carga              # 50 req/s por 3 minutos
+docker compose --profile carga run --rm carga run scripts/carga-lancamentos.js   # 50 lançamentos/s por 30 s
+./scripts/protecoes.sh                                     # tenta burlar Kafka, banco e API
 ./scripts/escala.sh                                        # duas cópias do consolidado; uma é morta sob carga
 docker compose --profile teste run --rm teste-tela         # tela em um navegador real; imagem de 3,6 GB
 docker compose run --rm conciliacao                        # confere os dois bancos entre si
 ```
 
-O teste da tela registra e estorna lançamentos na loja B. Não o rode se ela tiver dados reais: o livro não permite apagar.
+O teste da tela e a carga de lançamentos gravam na loja B. Não os rode se ela tiver dados reais: o livro não permite apagar.
 
 | Tipo | O que garante | Quantidade |
 |---|---|---:|
-| Unitários e de arquitetura | Regras de negócio, tradução do evento, respostas de erro e dependência entre camadas | 74 |
-| Integração | API, banco e Kafka reais, contratos, concorrência e queda do Kafka | 27 |
+| Unitários e de arquitetura | Regras de negócio, tradução do evento, respostas de erro e dependência entre camadas | 76 |
+| Integração | API, banco e Kafka reais, contratos, concorrência, permissões e queda do Kafka | 29 |
 | Tela | Login, registro, estorno, extrato, período e CSV em um navegador real | 15 |
 
 Os testes Java cobrem 94% das linhas de lançamentos e 96% das de consolidado. O build falha abaixo de 90% das linhas ou 75% dos desvios; o relatório fica em `*/target/site/jacoco/index.html`.
 
-O GitHub roda tudo a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos, e também analisa o código com o CodeQL.
+O GitHub roda tudo a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos. Também analisa o código com o CodeQL (Java, JavaScript e o próprio CI) e reprova uma imagem com falha conhecida, grave ou crítica, que já tenha correção.
 
 ## Negócio
+
+O comerciante precisa saber, todo dia, quanto entrou, quanto saiu e com quanto ficou. São duas necessidades com ritmos diferentes: **registrar**, que não pode parar porque acompanha a venda, e **consultar o saldo**, que tolera alguns segundos de atraso. Essa diferença orienta toda a arquitetura.
 
 | Domínio | Tipo | Capacidades | Decisão |
 |---|---|---|---|
 | Lançamentos | Principal: fonte da verdade financeira | Registrar, estornar, extrato do dia | Construir com o maior rigor |
-| Consolidação | Suporte: derivado, pode ser refeito | Saldo do dia, relatório por período, reconstrução | Construir simples |
-| Identidade | Genérico | Login e autorização | Produto pronto |
+| Consolidação | Suporte: derivado, pode ser refeito | Saldo do dia, relatório por período, reconstrução, conciliação | Construir simples |
+| Identidade | Genérico: não diferencia o negócio | Login e autorização | Produto pronto |
+| Observabilidade | Genérico | Métricas, painel, alertas e rastros | Produto pronto |
 
-Regras principais: o valor é sempre positivo, com até 2 casas, e o sinal vem do tipo; lançamento não é alterado nem apagado; cada um tem no máximo um estorno, que entra na data em que é feito; data futura não é aceita; um comerciante só enxerga os próprios dados.
+**Relação entre os domínios:** Lançamentos publica um evento versionado e não sabe quem o consome. Consolidação valida esse evento e o traduz para o próprio modelo na entrada.
+
+| Termo | Significado |
+|---|---|
+| Lançamento | Entrada (crédito) ou saída (débito) já realizada. Imutável |
+| Estorno | Lançamento oposto que anula outro |
+| Data do lançamento | Dia a que o valor pertence, no fuso do comerciante. Difere do momento do registro |
+| Saldo inicial e final | Acumulado antes e depois do dia |
+
+**Regras**
+
+1. O valor é sempre positivo, com até 2 casas; o sinal vem do tipo. Com 3 casas, é recusado, não arredondado.
+2. Um lançamento não é alterado nem apagado, e registra quem o fez.
+3. Cada lançamento tem no máximo um estorno, e um estorno não é estornado.
+4. O estorno entra na data em que é feito: um dia já reportado não muda por causa de uma correção.
+5. Lançamento retroativo é aceito a partir de 01/01/2000; com data futura, não.
+6. Um comerciante só enxerga os próprios dados.
 
 ## Requisitos
 
@@ -187,18 +213,64 @@ Regras principais: o valor é sempre positivo, com até 2 casas, e o sinal vem d
 | Saldo do dia ou acumulado? | O relatório traz os dois |
 | Quantos comerciantes? | Vários, isolados pelo token |
 
+**Funcionais**
+
+| Id | Requisito | Critério de aceite |
+|---|---|---|
+| RF01 | Registrar lançamento | Dados válidos retornam 201 e aparecem no extrato |
+| RF02 | Registro idempotente | Repetir a mesma chave não duplica, nem com requisições simultâneas |
+| RF03 | Estornar | Gera o lançamento oposto; repetir devolve o mesmo estorno |
+| RF04 | Extrato do dia | Paginado, sem repetir nem pular itens |
+| RF05 | Saldo de um dia | Saldo inicial, créditos, débitos, resultado, saldo final e quantidade |
+| RF06 | Saldo por período | Até 93 dias, inclusive os sem movimento |
+| RF07 | Atualidade do saldo | A resposta informa `atualizadoEm` |
+| RF08 | Uso pela tela | Login, registro, estorno, extrato, saldo e CSV |
+
+**Não funcionais**
+
 | Atributo | Meta | Verificação |
 |---|---|---|
 | Isolamento de falha | Lançamentos no ar com o consolidado fora | `KafkaForaDoArIT`, `demo.sh` |
-| Vazão | 50 req/s no consolidado, erro < 5% (alvo interno < 1%) | `carga.js`, `escala.sh` |
+| Vazão | 50 consultas/s com erro < 5% (alvo interno < 1%); 50 lançamentos/s sem perda | `carga.js`, `escala.sh`, `carga-lancamentos.js` |
 | Latência | 95% das consultas em menos de 300 ms | `carga.js` |
 | Durabilidade | Nenhum lançamento confirmado se perde | Testes de integração |
 | Atualidade | Saldo em até 5 s, em 95% dos casos | Métrica `consolidado.atraso` |
 | Exatidão | Saldo igual à soma dos lançamentos | `conciliar.sh` |
+| Recuperação | Lançamentos: até o último backup. Consolidado: refeito em até 4 h | `restaurar.sh`, `reconstruir.sh` |
+| Segurança | Token, escopo, isolamento por comerciante e autoria | `ValidacaoDoTokenTest`, `protecoes.sh` |
 
-As metas de latência e atualidade são propostas nossas.
+As metas de latência, atualidade e recuperação são propostas nossas, a validar com o negócio. Premissas: moeda única (real), fuso `America/Sao_Paulo` e um comerciante por usuário.
 
 ## Arquitetura
+
+Dois serviços orientados a eventos, com escrita e leitura separadas (CQRS) **entre** eles. Este é o ambiente completo:
+
+```mermaid
+flowchart TB
+    U([Comerciante / PDV])
+    subgraph M[Sua máquina: portas só em 127.0.0.1]
+        W[nginx: entrada única<br/>tela, API e limite de requisições]
+        KC[Keycloak]
+        L[Lançamentos]
+        C[Consolidado]
+        K{{Kafka<br/>um usuário por serviço}}
+        PL[(PostgreSQL<br/>lançamentos)]
+        PC[(PostgreSQL<br/>consolidado)]
+        OBS[Prometheus, Grafana e Jaeger<br/>opcionais]
+    end
+    U -.->|login| KC
+    U --> W
+    W --> L
+    W --> C
+    L --> PL
+    L -->|outbox| K
+    K --> C
+    C --> PC
+    L -.-> OBS
+    C -.-> OBS
+```
+
+### Do registro ao saldo
 
 ```mermaid
 sequenceDiagram
@@ -222,14 +294,64 @@ sequenceDiagram
 
 O cliente recebe a resposta assim que o lançamento está gravado, sem esperar o Kafka nem o consolidado. Se o Kafka entregar um evento duas vezes, a marca impede a soma dupla; como somar não depende da ordem, a sequência dos eventos também não importa.
 
+### Dados
+
+```mermaid
+erDiagram
+    LANCAMENTO {
+        uuid id PK
+        uuid comerciante_id "único com chave_idempotencia"
+        varchar chave_idempotencia
+        varchar tipo "CREDITO ou DEBITO"
+        numeric valor "maior que zero"
+        date data
+        uuid estorno_de FK "único"
+        varchar registrado_por "autor, vindo do token"
+    }
+    OUTBOX {
+        bigint sequencia PK
+        uuid evento_id UK "igual ao id do lançamento"
+        text payload
+        timestamptz publicado_em "nulo enquanto pendente"
+    }
+    SALDO_DIARIO {
+        uuid comerciante_id PK
+        date data PK
+        numeric total_creditos
+        numeric total_debitos
+    }
+    EVENTO_PROCESSADO {
+        uuid evento_id PK
+    }
+    LANCAMENTO |o--o| LANCAMENTO : estorna
+    LANCAMENTO ||--o| OUTBOX : gera
+```
+
+As duas primeiras tabelas ficam no banco de lançamentos; as outras, no do consolidado.
+
+### O que acontece quando algo cai
+
 | Falha | Lançamentos | Consolidado |
 |---|---|---|
 | Consolidado fora | Normal | Ao voltar, consome o que ficou no Kafka |
 | Kafka fora | Normal, inclusive se for religado durante a queda; eventos esperam na outbox | Responde com o último saldo |
 | Banco de lançamentos fora | 503; repetir é seguro pela chave de idempotência | Responde com o último saldo |
 | Evento fora do contrato | Normal | Vai para uma fila separada (DLQ), com alerta |
+| Login fora | Quem já entrou continua até o token vencer | Igual |
+| Entrada (nginx) fora | Inacessível até o Docker religar; nada se perde | Igual |
 
-**Produção de referência** (desenho, não implantado):
+### Como cresce
+
+| Parte | Como cresce | Primeiro limite |
+|---|---|---|
+| APIs | Mais cópias, sem estado em memória | Conexões do banco: 10 por cópia |
+| Consumo de eventos | Até 6 consumidores, um por partição | 2 cópias já ocupam as 6 partições |
+| Leitura | Réplica do banco e, depois, cache | Cerca de 1.500 consultas por segundo no banco |
+| Volume | Dividir os lançamentos por mês | Dezenas de milhões de linhas |
+
+### Produção de referência
+
+Desenho com alta disponibilidade, não implantado:
 
 ```mermaid
 flowchart TB
@@ -258,36 +380,63 @@ O banco de lançamentos tem réplica e o do consolidado não, porque um guarda a
 
 ## Decisões
 
-| Decisão | Motivo | Alternativa recusada |
-|---|---|---|
-| Dois serviços ligados por eventos | A queda ou o pico de um não atinge o outro | Monólito modular: mais simples, mas sem isolamento. REST entre os dois: o registro dependeria do consolidado |
-| Outbox transacional | Banco e Kafka não têm transação comum | Publicar após gravar: perde o evento se o processo morrer |
-| Kafka | Guarda o histórico e aceita novos consumidores | RabbitMQ: descarta a mensagem consumida |
-| Java 21 e Spring Boot 4.2 | Suporte longo; threads virtuais dispensam programação reativa | |
-| PostgreSQL com SQL direto | Restrição única e soma concorrente correta, visíveis no código | JPA: esconderia as instruções que importam |
-| Acumulado calculado na leitura | Um lançamento retroativo altera uma linha só | Gravar o acumulado: reescreveria todos os dias seguintes |
-| Sem cache | O banco aguenta cerca de 1.500 consultas por segundo | Cache: mais um componente e risco de saldo velho |
-| Tela sem framework | É uma página só | React ou Angular: dezenas de dependências para manter |
+| Decisão | Motivo | Alternativa recusada | Preço da escolha |
+|---|---|---|---|
+| Dois serviços ligados por eventos | A queda ou o pico de um não atinge o outro | Monólito modular: mais simples, mas sem isolamento. REST entre os dois: o registro dependeria do consolidado. Serverless: partida lenta na escrita | Saldo com segundos de atraso e mais peças para operar |
+| Outbox transacional | Banco e Kafka não têm transação comum | Publicar após gravar: perde o evento se o processo morrer. Debezium: mesma garantia, com mais um componente | Entrega repetida possível; o consumidor descarta |
+| Kafka | Guarda o histórico e aceita novos consumidores | RabbitMQ: descarta a mensagem consumida | A fila de erros é responsabilidade da aplicação |
+| Projeção por dia, idempotente | Evento repetido ou fora de ordem não altera o resultado | Somar os lançamentos a cada consulta: levaria a leitura ao banco crítico | Uma marca por evento, guardada por 30 dias |
+| Acumulado calculado na leitura | Um lançamento retroativo altera uma linha só | Gravar o acumulado: reescreveria todos os dias seguintes | A consulta soma uma linha por dia anterior |
+| Java 21 e Spring Boot 4.2 | Suporte longo; threads virtuais dispensam programação reativa | WebFlux: complexidade sem ganho neste volume | |
+| PostgreSQL com SQL direto | Restrição única e soma concorrente correta, visíveis no código | JPA: esconderia as instruções que importam | SQL específico do PostgreSQL |
+| Comerciante e autor no token | Nenhuma rota precisa conferir a posse | Id na URL: basta esquecer uma conferência para vazar dados | O provedor de identidade precisa emitir os dois |
+| Sem cache | O banco aguenta cerca de 30 vezes o pico | Cache: mais um componente e risco de saldo velho | |
+| Tela sem framework | É uma página só | React ou Angular: dezenas de dependências para manter | Login escrito à mão, com PKCE |
+| Só execução local | Sobe com um comando, sem conta externa | Manter também a nuvem: código sem uso envelhece | Sem alta disponibilidade: se a máquina para, tudo para |
 
 ## Migração de um legado
 
 O enunciado não cita um legado. Se houver, a troca é gradual, e cada etapa pode ser desfeita:
 
-1. **Preparar:** um gateway na frente do sistema antigo, sem mudar nada.
-2. **Espelhar:** as mudanças do legado viram eventos, e o consolidado novo calcula em paralelo. Avança com 15 dias sem divergência.
-3. **Ler no novo:** a consulta de saldo migra por grupos de comerciantes.
-4. **Escrever no novo:** o registro migra por comerciante, com uma única fonte de escrita por vez.
-5. **Desligar** o antigo após 90 dias sem uso.
+| Etapa | O que muda | Avança quando | Como voltar |
+|---|---|---|---|
+| 1. Preparar | Um gateway na frente do sistema antigo | 1 semana estável | Remover a rota |
+| 2. Espelhar | As mudanças do legado viram eventos; o consolidado novo calcula em paralelo | 15 dias sem divergência | Desligar o adaptador |
+| 3. Ler no novo | A consulta migra por grupos de comerciantes | Metas atendidas, sem divergência | A rota volta ao legado |
+| 4. Escrever no novo | O registro migra por comerciante | Um fechamento mensal sem ajuste | A rota volta; o legado tem os dados |
+| 5. Desligar | O legado é arquivado | 90 dias sem uso | Backup |
+
+Em cada momento, um comerciante tem **uma única fonte de escrita**: escrita dupla é a causa clássica de divergência. A carga histórica usa ids calculados a partir da chave antiga, para que repeti-la não duplique.
 
 ## Segurança
 
-- **Autenticação:** token OAuth 2.0. `client_credentials` para sistemas; login com PKCE para pessoas.
-- **Autorização:** cada serviço valida assinatura, emissor, validade, audiência e escopo. O que não é permitido é negado.
-- **Isolamento:** o comerciante vem do token, nunca da URL ou do corpo. Dado alheio retorna 404.
-- **Livro imutável:** não há rota de alteração, e um gatilho no banco bloqueia UPDATE e DELETE.
-- **Dados pessoais:** a descrição não vai para o evento nem para o log.
-- **Contêineres:** os serviços Java rodam sem usuário root, com disco somente leitura e sem permissões especiais do sistema.
-- **Só para uso local:** as portas escutam em `127.0.0.1`, sem TLS e com senhas de demonstração. Troque isso antes de expor na rede.
+**Critérios para consumir os serviços**
+
+| Critério | Regra |
+|---|---|
+| Autenticação | Token OAuth 2.0. `client_credentials` para sistemas; login com PKCE para pessoas |
+| Autorização | Cada serviço confere assinatura, emissor, validade, audiência e escopo. O que não é permitido é negado |
+| Isolamento | O comerciante vem do token, nunca da URL ou do corpo. Dado alheio retorna 404 |
+| Escrita segura | `Idempotency-Key` obrigatória ao registrar |
+| Limites | 200 requisições por segundo por origem, período de até 93 dias, página de até 200 itens |
+| Erros | Código estável em toda resposta, sem detalhe interno |
+
+**Ameaças e controles**
+
+| Ameaça | Controle |
+|---|---|
+| Alterar ou apagar um lançamento | O usuário do serviço no banco só lê e acrescenta; gatilhos barram até o dono do banco, a menos que ele os desligue |
+| Negar a autoria de um registro | Cada lançamento guarda quem o fez, pelo identificador do token |
+| Evento falso no Kafka | Um usuário por serviço: só Lançamentos publica no tópico, e só Consolidado o lê |
+| Excesso de requisições | Entrada única com limite e resposta 429; memória limitada por contêiner |
+| Senha por tentativa e erro | O Keycloak bloqueia por um tempo |
+| Script malicioso na tela | Texto nunca vira HTML, só rodam scripts da própria origem e o token fica apenas na memória |
+| Falha em dependência ou imagem | Dependabot, CodeQL e busca de falhas a cada envio e toda semana; imagem mínima; ações do CI fixadas pelo código exato |
+| Invasão de um contêiner | Sem ganho de privilégios e com as permissões do sistema reduzidas ao mínimo; os serviços Java não usam root nem gravam em disco |
+
+**Dados pessoais:** a descrição não vai para o evento nem para o log, e o autor é guardado por identificador, não por nome.
+
+**Limites conhecidos:** não há TLS, porque o tráfego não sai da máquina, e as senhas padrão são de demonstração. Antes de expor na rede, acrescente TLS e troque as senhas. O serviço ainda conhece a senha do dono do banco, usada só para migrar; em produção, a migração seria um passo separado. Como relatar uma falha: [SECURITY.md](SECURITY.md).
 
 ## Operação
 
@@ -323,7 +472,9 @@ Região Brazil South, [preços públicos](https://prices.azure.com/api/retail/pr
 |---|---|
 | Cadastro de usuários e lojas pela tela | Mais de alguns usuários |
 | Agendar conciliação e backup | Uso diário com dados reais |
-| TLS e autenticação entre os contêineres | Ao abrir as portas para a rede |
+| TLS entre os contêineres | Ao abrir as portas para a rede |
+| Migração do banco fora do serviço | Na primeira implantação em produção |
+| Limite de requisições por cliente, e não por origem | Quando houver um gateway |
 | Captura de mudanças (Debezium) na outbox | Acima de cerca de 1.000 eventos por segundo |
 | Particionar os lançamentos por mês | Dezenas de milhões de linhas |
 | Fechamento contábil, categorias e previsão | Demanda do negócio |
@@ -334,8 +485,8 @@ Região Brazil South, [preços públicos](https://prices.azure.com/api/retail/pr
 lancamentos-service/    domain → application → infrastructure
 consolidado-service/    domain → application → infrastructure
 web/                    tela, nginx e testes da tela
-infra/                  Keycloak, Prometheus e Grafana
-scripts/                demonstração, conciliação, backup, reconstrução, carga e escala
+infra/                  Keycloak, permissões do Kafka, Prometheus e Grafana
+scripts/                demonstração, proteções, conciliação, backup, reconstrução, carga e escala
 contratos/              API (OpenAPI) e evento (JSON Schema), conferidos pelos testes
 ```
 
