@@ -9,7 +9,7 @@ services:
     environment: *rastros
 
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.17.0
     mem_limit: 256m
     <<: &restrito { security_opt: ["no-new-privileges:true"], cap_drop: [ALL] }
     ports: ["127.0.0.1:9090:9090"]
