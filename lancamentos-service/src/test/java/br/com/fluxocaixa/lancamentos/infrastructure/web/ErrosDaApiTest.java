@@ -40,7 +40,7 @@ class ErrosDaApiTest {
 
     @BeforeEach
     void preparar() {
-        api = MockMvcBuilders.standaloneSetup(new LancamentoController(servico, UUID::randomUUID))
+        api = MockMvcBuilders.standaloneSetup(new LancamentoController(servico, UUID::randomUUID, () -> "ana"))
                 .setControllerAdvice(new TratadorDeErros()).build();
     }
 

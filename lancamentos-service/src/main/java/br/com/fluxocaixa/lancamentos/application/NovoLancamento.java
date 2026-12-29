@@ -12,5 +12,6 @@ public record NovoLancamento(
         TipoLancamento tipo,
         BigDecimal valor,
         LocalDate data,
-        String descricao) {
+        String descricao,
+        String registradoPor) {
 }

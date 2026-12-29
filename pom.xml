@@ -26,7 +26,25 @@
     <cobertura.ramos>0.75</cobertura.ramos>
     <archunit.version>1.5.1</archunit.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
+    <!-- Correções de segurança que o cliente do Kafka ainda não traz. Remover quando ele trouxer. -->
+    <snappy.version>1.1.10.9</snappy.version>
+    <lz4.version>1.11.4</lz4.version>
   </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.xerial.snappy</groupId>
+        <artifactId>snappy-java</artifactId>
+        <version>${snappy.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>${lz4.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>

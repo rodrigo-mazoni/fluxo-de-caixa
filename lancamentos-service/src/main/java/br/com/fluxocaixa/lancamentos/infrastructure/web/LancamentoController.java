@@ -33,10 +33,12 @@ public class LancamentoController {
 
     private final LancamentoService servico;
     private final ComercianteAtual comerciante;
+    private final AutorAtual autor;
 
-    public LancamentoController(LancamentoService servico, ComercianteAtual comerciante) {
+    public LancamentoController(LancamentoService servico, ComercianteAtual comerciante, AutorAtual autor) {
         this.servico = servico;
         this.comerciante = comerciante;
+        this.autor = autor;
     }
 
     @PostMapping
@@ -45,12 +47,12 @@ public class LancamentoController {
             @Size(max = 100, message = "Aceita no máximo 100 caracteres.") String chave,
             @Valid @RequestBody LancamentoRequest corpo) {
         return responder(servico.registrar(new NovoLancamento(comerciante.id(), chave, corpo.tipo(),
-                corpo.valor(), corpo.data(), corpo.descricao())));
+                corpo.valor(), corpo.data(), corpo.descricao(), autor.id())));
     }
 
     @PostMapping("/{id}/estorno")
     public ResponseEntity<LancamentoResponse> estornar(@PathVariable("id") UUID id) {
-        return responder(servico.estornar(comerciante.id(), id));
+        return responder(servico.estornar(comerciante.id(), id, autor.id()));
     }
 
     @GetMapping("/{id}")

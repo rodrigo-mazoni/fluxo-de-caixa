@@ -4,8 +4,7 @@ info:
   version: 1.0.0
   description: O comerciante é identificado pela claim `comerciante_id` do token.
 servers:
-  - { url: "http://localhost:8081", description: Lançamentos }
-  - { url: "http://localhost:8082", description: Consolidado }
+  - { url: "http://localhost:8090", description: Entrada única dos dois serviços }
 security: [{ token: [] }]
 paths:
   /api/v1/lancamentos:
@@ -24,6 +23,7 @@ paths:
         "403": { $ref: "#/components/responses/Erro" }
         "409": { $ref: "#/components/responses/Erro" }
         "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
     get:
       summary: Extrato do dia (escopo lancamentos.leitura)
@@ -46,6 +46,7 @@ paths:
         "401": { $ref: "#/components/responses/Erro" }
         "403": { $ref: "#/components/responses/Erro" }
         "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
   /api/v1/lancamentos/{id}:
     get:
@@ -57,6 +58,7 @@ paths:
         "401": { $ref: "#/components/responses/Erro" }
         "403": { $ref: "#/components/responses/Erro" }
         "404": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
   /api/v1/lancamentos/{id}/estorno:
     post:
@@ -70,6 +72,7 @@ paths:
         "403": { $ref: "#/components/responses/Erro" }
         "404": { $ref: "#/components/responses/Erro" }
         "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
   /api/v1/consolidados/{data}:
     get:
@@ -82,6 +85,7 @@ paths:
         "401": { $ref: "#/components/responses/Erro" }
         "403": { $ref: "#/components/responses/Erro" }
         "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
   /api/v1/consolidados:
     get:
@@ -95,6 +99,7 @@ paths:
         "401": { $ref: "#/components/responses/Erro" }
         "403": { $ref: "#/components/responses/Erro" }
         "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
         "503": { $ref: "#/components/responses/Erro" }
 components:
   securitySchemes:
@@ -122,7 +127,7 @@ components:
         descricao: { type: string, maxLength: 255, nullable: true }
     Lancamento:
       type: object
-      required: [id, tipo, valor, data, descricao, estornoDe, criadoEm]
+      required: [id, tipo, valor, data, descricao, estornoDe, criadoEm, registradoPor]
       properties:
         id: { type: string, format: uuid }
         tipo: { type: string, enum: [CREDITO, DEBITO] }
@@ -131,6 +136,7 @@ components:
         descricao: { type: string, maxLength: 255, nullable: true }
         estornoDe: { type: string, format: uuid, nullable: true }
         criadoEm: { type: string, format: date-time }
+        registradoPor: { type: string, nullable: true, description: "Quem registrou (claim sub do token). Nulo nos lançamentos anteriores a este campo" }
     Relatorio:
       type: object
       required: [atualizadoEm, dias]
@@ -160,7 +166,8 @@ components:
           type: string
           description: >-
             Estável, para tratar por programa. Gerais: REQUISICAO_INVALIDA, NAO_AUTENTICADO, ACESSO_NEGADO,
-            NAO_ENCONTRADO, INDISPONIVEL, ERRO_INTERNO. De negócio: VALOR_INVALIDO, DATA_FUTURA, DATA_INVALIDA,
+            NAO_ENCONTRADO, LIMITE_EXCEDIDO, INDISPONIVEL,
+            ERRO_INTERNO. De negócio: VALOR_INVALIDO, DATA_FUTURA, DATA_INVALIDA,
             DESCRICAO_INVALIDA, ESTORNO_DE_ESTORNO, CONFLITO_IDEMPOTENCIA, PERIODO_INVALIDO.
         erros:
           type: array

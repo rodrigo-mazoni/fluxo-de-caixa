@@ -20,25 +20,29 @@ public record Lancamento(
         LocalDate data,
         String descricao,
         UUID estornoDe,
-        Instant criadoEm) {
+        Instant criadoEm,
+        String registradoPor) {
 
     public static Lancamento registrar(UUID comercianteId, TipoLancamento tipo, BigDecimal valor,
-                                       LocalDate data, String descricao, Clock relogio) {
+                                       LocalDate data, String descricao, String registradoPor,
+                                       Clock relogio) {
         Objects.requireNonNull(comercianteId, "comercianteId");
+        Objects.requireNonNull(registradoPor, "registradoPor");
         RegrasDeLancamento.exigirTipo(tipo);
         RegrasDeLancamento.exigirDataRealizada(data, LocalDate.now(relogio));
         return new Lancamento(UUID.randomUUID(), comercianteId, tipo,
                 RegrasDeLancamento.normalizarValor(valor), data,
-                RegrasDeLancamento.normalizarDescricao(descricao), null, agora(relogio));
+                RegrasDeLancamento.normalizarDescricao(descricao), null, agora(relogio), registradoPor);
     }
 
     /** O estorno entra na data corrente: um dia já reportado não muda retroativamente por correção. */
-    public Lancamento estornar(Clock relogio) {
+    public Lancamento estornar(String estornadoPor, Clock relogio) {
+        Objects.requireNonNull(estornadoPor, "estornadoPor");
         if (estornoDe != null) {
             throw new RegraDeNegocioException("ESTORNO_DE_ESTORNO", "Um estorno não pode ser estornado.");
         }
         return new Lancamento(UUID.randomUUID(), comercianteId, tipo.oposto(), valor, LocalDate.now(relogio),
-                "Estorno do lançamento " + id, id, agora(relogio));
+                "Estorno do lançamento " + id, id, agora(relogio), estornadoPor);
     }
 
     /** Usado na idempotência: a mesma chave só pode ser repetida com o mesmo conteúdo. */

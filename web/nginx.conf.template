@@ -14,6 +14,11 @@ upstream consolidado {
     keepalive 16;
 }
 
+# Freio contra abuso, por endereço de origem: quatro vezes o pico do requisito, com folga para rajadas.
+# Nesta máquina todos chegam pelo mesmo endereço, então o limite vale para o conjunto.
+limit_req_zone $binary_remote_addr zone=api:1m rate=200r/s;
+limit_req_status 429;
+
 log_format atendimento '$time_iso8601 $request_method $uri $status ${request_time}s copia=$upstream_addr';
 
 server {
@@ -42,11 +47,21 @@ server {
     }
 
     location /api/v1/lancamentos {
+        limit_req zone=api burst=100 nodelay;
         proxy_pass http://lancamentos;
     }
 
     location /api/v1/consolidados {
+        limit_req zone=api burst=100 nodelay;
         proxy_pass http://consolidado;
+    }
+
+    error_page 429 @limite;
+    location @limite {
+        internal;
+        default_type application/problem+json;
+        add_header Retry-After 1 always;
+        return 429 '{"status":429,"title":"Too Many Requests","detail":"Muitas requisições em pouco tempo. Aguarde um instante e tente novamente.","codigo":"LIMITE_EXCEDIDO"}';
     }
 
     error_page 502 504 =503 @indisponivel;

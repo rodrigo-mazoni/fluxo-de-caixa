@@ -28,7 +28,7 @@ class LancamentoServiceTest {
 
     private static NovoLancamento novo(UUID loja, String chave, String valor) {
         return new NovoLancamento(loja, chave, TipoLancamento.CREDITO, new BigDecimal(valor),
-                LocalDate.of(2026, 1, 10), "Venda");
+                LocalDate.of(2026, 1, 10), "Venda", "ana");
     }
 
     @Test
@@ -69,14 +69,14 @@ class LancamentoServiceTest {
         UUID id = servico.registrar(novo(LOJA_A, "k1", "10")).lancamento().id();
 
         assertThatThrownBy(() -> servico.buscar(LOJA_B, id)).isInstanceOf(LancamentoNaoEncontradoException.class);
-        assertThatThrownBy(() -> servico.estornar(LOJA_B, id)).isInstanceOf(LancamentoNaoEncontradoException.class);
+        assertThatThrownBy(() -> servico.estornar(LOJA_B, id, "bruno")).isInstanceOf(LancamentoNaoEncontradoException.class);
     }
 
     @Test
     void estornarDuasVezesGeraUmUnicoEstorno() {
         UUID id = servico.registrar(novo(LOJA_A, "k1", "10")).lancamento().id();
-        ResultadoRegistro primeiro = servico.estornar(LOJA_A, id);
-        ResultadoRegistro segundo = servico.estornar(LOJA_A, id);
+        ResultadoRegistro primeiro = servico.estornar(LOJA_A, id, "ana");
+        ResultadoRegistro segundo = servico.estornar(LOJA_A, id, "ana");
 
         assertThat(primeiro.novo()).isTrue();
         assertThat(segundo.novo()).isFalse();

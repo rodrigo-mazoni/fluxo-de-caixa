@@ -11,6 +11,7 @@ services:
   prometheus:
     image: prom/prometheus:v3.5.0
     mem_limit: 256m
+    <<: &restrito { security_opt: ["no-new-privileges:true"], cap_drop: [ALL] }
     ports: ["127.0.0.1:9090:9090"]
     # Os objetivos de serviço são de 30 dias: o histórico precisa durar mais que isso e sobreviver ao "down".
     command:
@@ -23,8 +24,10 @@ services:
   grafana:
     image: grafana/grafana:13.4.1
     mem_limit: 512m
+    <<: *restrito
     ports: ["127.0.0.1:${PORTA_GRAFANA:-3001}:3000"]
     environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${SENHA_GRAFANA_ADMIN:-admin-segredo-local}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes:
@@ -34,6 +37,7 @@ services:
   jaeger:
     image: jaegertracing/jaeger:2.23.0
     mem_limit: 256m
+    <<: *restrito
     ports: ["127.0.0.1:16686:16686"]
 
 volumes:

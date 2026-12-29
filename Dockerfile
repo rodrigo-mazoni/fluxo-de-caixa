@@ -8,10 +8,10 @@ COPY consolidado-service/pom.xml consolidado-service/
 COPY ${SERVICO}/src ${SERVICO}/src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -q -pl ${SERVICO} -am package -DskipTests
 
-FROM eclipse-temurin:21-jre
+# Alpine: só o necessário para rodar Java. Menos programas na imagem, menos falhas para corrigir.
+FROM eclipse-temurin:21-jre-alpine
 ARG SERVICO
-RUN useradd --system --uid 10001 app
-COPY scripts/saude.sh /saude.sh
+RUN apk upgrade --no-cache && adduser -S -D -H -u 10001 app
 USER 10001
 COPY --from=build /src/${SERVICO}/target/${SERVICO}.jar /app/app.jar
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70"

@@ -29,7 +29,7 @@ public class LancamentoService {
     @Transactional
     public ResultadoRegistro registrar(NovoLancamento novo) {
         Lancamento lancamento = Lancamento.registrar(novo.comercianteId(), novo.tipo(), novo.valor(),
-                novo.data(), novo.descricao(), relogio);
+                novo.data(), novo.descricao(), novo.registradoPor(), relogio);
 
         if (repositorio.inserir(lancamento, novo.chaveIdempotencia())) {
             return efetivar(lancamento);
@@ -44,8 +44,8 @@ public class LancamentoService {
 
     /** Naturalmente idempotente: um lançamento tem no máximo um estorno. */
     @Transactional
-    public ResultadoRegistro estornar(UUID comercianteId, UUID lancamentoId) {
-        Lancamento estorno = buscar(comercianteId, lancamentoId).estornar(relogio);
+    public ResultadoRegistro estornar(UUID comercianteId, UUID lancamentoId, String estornadoPor) {
+        Lancamento estorno = buscar(comercianteId, lancamentoId).estornar(estornadoPor, relogio);
         if (repositorio.inserirEstorno(estorno)) {
             return efetivar(estorno);
         }

@@ -9,21 +9,34 @@ spring:
       enabled: true
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/consolidado}
-    username: ${DB_USUARIO:consolidado}
-    password: ${DB_SENHA:consolidado}
+    username: ${DB_USUARIO:consolidado_app}
+    password: ${DB_SENHA:consolidado-segredo-local}
     hikari:
       maximum-pool-size: ${DB_POOL:10}
       connection-timeout: 3000
       data-source-properties:
         # Em segundos. Banco que aceita a conexão e não responde: sem isto a thread espera para sempre.
-        # Vale também para as migrações; uma instrução mais longa exige aumentar o valor na implantação.
         connectTimeout: 3
         socketTimeout: ${DB_SOCKET_TIMEOUT:60}
+  flyway:
+    # O dono do banco só migra. O serviço usa outro usuário, criado em beforeMigrate.sql, sem poder sobre o livro.
+    user: ${DB_DONO:consolidado}
+    password: ${DB_DONO_SENHA:consolidado}
+    placeholders:
+      usuario_app: ${spring.datasource.username}
+      senha_app: ${spring.datasource.password}
   jdbc:
     template:
       query-timeout: 5s
   kafka:
     bootstrap-servers: ${KAFKA_SERVIDORES:localhost:9092}
+    properties:
+      # Cada serviço tem o próprio usuário e só alcança os tópicos de que precisa (infra/kafka/permissoes.sh).
+      security.protocol: ${KAFKA_PROTOCOLO:SASL_PLAINTEXT}
+      sasl.mechanism: PLAIN
+      sasl.jaas.config: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="${KAFKA_USUARIO:consolidado}" password="${KAFKA_SENHA:consolidado-segredo-local}";
     admin:
       # Só cria os tópicos. O padrão somava 40 s à partida quando o Kafka estava fora.
       operation-timeout: 5s
@@ -37,6 +50,8 @@ spring:
       auto-offset-reset: earliest
       enable-auto-commit: false
     listener:
+      # Sem isto, uma recusa passageira de permissão pararia o consumo até alguém religar o serviço.
+      auth-exception-retry-interval: 10s
       observation-enabled: true
       concurrency: ${KAFKA_CONSUMIDORES:3}
   security:

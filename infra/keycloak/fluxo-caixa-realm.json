@@ -49,6 +49,15 @@
       "optionalClientScopes": [],
       "protocolMappers": [
         {
+          "name": "identificacao",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
+        {
           "name": "comerciante_id",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-hardcoded-claim-mapper",
@@ -90,6 +99,15 @@
       ],
       "optionalClientScopes": [],
       "protocolMappers": [
+        {
+          "name": "identificacao",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
         {
           "name": "comerciante_id",
           "protocol": "openid-connect",
@@ -143,6 +161,15 @@
       ],
       "optionalClientScopes": [],
       "protocolMappers": [
+        {
+          "name": "identificacao",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        },
         {
           "name": "comerciante_id",
           "protocol": "openid-connect",
@@ -207,6 +234,7 @@
   ],
   "users": [
     {
+      "id": "aaaaaaaa-0000-4000-8000-000000000001",
       "username": "ana",
       "enabled": true,
       "emailVerified": true,
@@ -225,6 +253,7 @@
       ]
     },
     {
+      "id": "bbbbbbbb-0000-4000-8000-000000000001",
       "username": "bruno",
       "enabled": true,
       "emailVerified": true,
@@ -241,6 +270,18 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "username": "service-account-loja-a",
+      "enabled": true,
+      "serviceAccountClientId": "loja-a"
+    },
+    {
+      "id": "bbbbbbbb-0000-4000-8000-000000000002",
+      "username": "service-account-loja-b",
+      "enabled": true,
+      "serviceAccountClientId": "loja-b"
     }
   ]
 }

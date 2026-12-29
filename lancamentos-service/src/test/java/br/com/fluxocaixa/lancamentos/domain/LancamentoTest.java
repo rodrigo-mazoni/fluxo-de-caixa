@@ -23,7 +23,7 @@ class LancamentoTest {
     private static final LocalDate HOJE = LocalDate.of(2026, 3, 10);
 
     private static Lancamento novo(String valor, LocalDate data) {
-        return Lancamento.registrar(LOJA, TipoLancamento.CREDITO, new BigDecimal(valor), data, " Venda ", RELOGIO);
+        return Lancamento.registrar(LOJA, TipoLancamento.CREDITO, new BigDecimal(valor), data, " Venda ", "ana", RELOGIO);
     }
 
     @Test
@@ -69,7 +69,7 @@ class LancamentoTest {
     @Test
     void recusaCaractereNuloNaDescricao() {
         assertThatThrownBy(() -> Lancamento.registrar(LOJA, TipoLancamento.CREDITO, BigDecimal.ONE, HOJE,
-                "a\0b", RELOGIO))
+                "a\0b", "ana", RELOGIO))
                 .isInstanceOfSatisfying(RegraDeNegocioException.class,
                         e -> assertThat(e.codigo()).isEqualTo("DESCRICAO_INVALIDA"));
     }
@@ -77,19 +77,21 @@ class LancamentoTest {
     @Test
     void estornoInverteOTipoEEntraNaDataCorrente() {
         Lancamento original = novo("80", HOJE.minusDays(5));
-        Lancamento estorno = original.estornar(RELOGIO);
+        Lancamento estorno = original.estornar("bruno", RELOGIO);
 
         assertThat(estorno.tipo()).isEqualTo(TipoLancamento.DEBITO);
         assertThat(estorno.valor()).isEqualTo(original.valor());
         assertThat(estorno.data()).isEqualTo(HOJE);
         assertThat(estorno.estornoDe()).isEqualTo(original.id());
+        assertThat(original.registradoPor()).isEqualTo("ana");
+        assertThat(estorno.registradoPor()).isEqualTo("bruno");
     }
 
     @Test
     void naoEstornaUmEstorno() {
-        Lancamento estorno = novo("80", HOJE).estornar(RELOGIO);
+        Lancamento estorno = novo("80", HOJE).estornar("bruno", RELOGIO);
 
-        assertThatThrownBy(() -> estorno.estornar(RELOGIO))
+        assertThatThrownBy(() -> estorno.estornar("bruno", RELOGIO))
                 .isInstanceOfSatisfying(RegraDeNegocioException.class,
                         e -> assertThat(e.codigo()).isEqualTo("ESTORNO_DE_ESTORNO"));
     }

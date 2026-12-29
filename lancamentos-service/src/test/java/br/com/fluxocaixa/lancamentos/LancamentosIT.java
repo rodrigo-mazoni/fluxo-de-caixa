@@ -21,6 +21,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -223,11 +224,38 @@ class LancamentosIT extends TesteDeIntegracao {
     }
 
     @Test
-    void oBancoRecusaAlterarUmLancamento() {
+    void guardaQuemRegistrouEQuemEstornou() {
+        JsonNode registro = corpo(api(loja, TODOS).registrar("k1", VENDA));
+        JsonNode estorno = corpo(api(loja, TODOS).estornar(registro.get("id").asString()));
+
+        assertThat(registro.get("registradoPor").asString()).isEqualTo(AUTOR);
+        assertThat(estorno.get("registradoPor").asString()).isEqualTo(AUTOR);
+    }
+
+    /** Nem um defeito no serviço alcança o livro: o usuário dele no banco só lê e acrescenta. */
+    @Test
+    void oServicoNaoTemPermissaoParaMexerNoLivro() {
+        for (String comando : List.of("UPDATE lancamento SET valor = 1", "DELETE FROM lancamento",
+                "TRUNCATE lancamento CASCADE", "ALTER TABLE lancamento DISABLE TRIGGER ALL", "DROP TABLE lancamento",
+                "SELECT * FROM flyway_schema_history")) {
+            assertThatThrownBy(() -> jdbc.execute(comando)).as(comando)
+                    .hasRootCauseInstanceOf(SQLException.class).rootCause()
+                    .extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("42501");
+        }
+    }
+
+    @Test
+    void oBancoRecusaMudancaAteDoDono() {
         api(loja, TODOS).registrar("k1", VENDA);
 
-        assertThatThrownBy(() -> jdbc.update("UPDATE lancamento SET valor = 1 WHERE comerciante_id = ?", loja))
-                .hasMessageContaining("imutável");
+        for (String comando : List.of("UPDATE lancamento SET valor = 1", "DELETE FROM lancamento",
+                "TRUNCATE lancamento CASCADE")) {
+            assertThatThrownBy(() -> comoDono().execute(comando)).as(comando).hasMessageContaining("imutável");
+        }
+        assertThatThrownBy(() -> comoDono().update("""
+                INSERT INTO lancamento (id, comerciante_id, tipo, valor, data, criado_em)
+                VALUES (gen_random_uuid(), ?, 'CREDITO', 1, '2026-01-10', now())""", loja))
+                .as("sem autor").hasMessageContaining("ck_lancamento_autor");
     }
 
     @Test

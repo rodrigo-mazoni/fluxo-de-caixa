@@ -6,6 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.kafka.config.TopicBuilder;
+import org.springframework.kafka.support.LoggingProducerListener;
+import org.springframework.kafka.support.ProducerListener;
 
 import java.time.Clock;
 import java.time.ZoneId;
@@ -29,6 +31,14 @@ public class AplicacaoConfig {
         agendador.setPoolSize(3);
         agendador.setThreadNamePrefix("agendador-");
         return agendador;
+    }
+
+    /** O registro de falha padrão copia o evento inteiro, com valor e loja, para o log. */
+    @Bean
+    ProducerListener<Object, Object> falhasDePublicacao() {
+        var registro = new LoggingProducerListener<>();
+        registro.setIncludeContents(false);
+        return registro;
     }
 
     @Bean

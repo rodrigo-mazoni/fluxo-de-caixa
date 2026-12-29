@@ -20,7 +20,7 @@ import java.util.UUID;
 public class LancamentoJdbcRepository implements LancamentoRepository {
 
     private static final String COLUNAS =
-            "sequencia, id, comerciante_id, tipo, valor, data, descricao, estorno_de, criado_em";
+            "sequencia, id, comerciante_id, tipo, valor, data, descricao, estorno_de, criado_em, registrado_por";
 
     private final JdbcTemplate jdbc;
 
@@ -45,12 +45,14 @@ public class LancamentoJdbcRepository implements LancamentoRepository {
     private boolean gravar(Lancamento l, String chaveIdempotencia) {
         int linhas = jdbc.update("""
                 INSERT INTO lancamento
-                    (id, comerciante_id, chave_idempotencia, tipo, valor, data, descricao, estorno_de, criado_em)
-                VALUES (?::uuid, ?::uuid, ?::varchar, ?, ?, ?, ?::varchar, ?::uuid, ?)
+                    (id, comerciante_id, chave_idempotencia, tipo, valor, data, descricao, estorno_de, criado_em,
+                     registrado_por)
+                VALUES (?::uuid, ?::uuid, ?::varchar, ?, ?, ?, ?::varchar, ?::uuid, ?, ?)
                 ON CONFLICT DO NOTHING
                 """,
                 l.id(), l.comercianteId(), chaveIdempotencia, l.tipo().name(), l.valor(), l.data(),
-                l.descricao(), l.estornoDe(), OffsetDateTime.ofInstant(l.criadoEm(), ZoneOffset.UTC));
+                l.descricao(), l.estornoDe(), OffsetDateTime.ofInstant(l.criadoEm(), ZoneOffset.UTC),
+                l.registradoPor());
         return linhas == 1;
     }
 
@@ -103,6 +105,7 @@ public class LancamentoJdbcRepository implements LancamentoRepository {
                 rs.getObject("data", LocalDate.class),
                 rs.getString("descricao"),
                 rs.getObject("estorno_de", UUID.class),
-                rs.getObject("criado_em", OffsetDateTime.class).toInstant()));
+                rs.getObject("criado_em", OffsetDateTime.class).toInstant(),
+                rs.getString("registrado_por")));
     }
 }

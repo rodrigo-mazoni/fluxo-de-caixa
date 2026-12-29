@@ -9,10 +9,10 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 public record LancamentoResponse(UUID id, TipoLancamento tipo, BigDecimal valor, LocalDate data,
-                                 String descricao, UUID estornoDe, Instant criadoEm) {
+                                 String descricao, UUID estornoDe, Instant criadoEm, String registradoPor) {
 
     static LancamentoResponse de(Lancamento l) {
         return new LancamentoResponse(l.id(), l.tipo(), l.valor(), l.data(), l.descricao(),
-                l.estornoDe(), l.criadoEm());
+                l.estornoDe(), l.criadoEm(), l.registradoPor());
     }
 }
