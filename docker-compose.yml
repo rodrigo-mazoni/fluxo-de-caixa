@@ -162,7 +162,7 @@ services:
     read_only: true
     tmpfs: ["/tmp", "/run", "/var/cache/nginx", "/etc/nginx/conf.d"]
     cap_add: [CHOWN, NET_BIND_SERVICE, SETGID, SETUID]
-    image: nginx:1.30-alpine
+    image: nginx:1.31-alpine
     mem_limit: 64m
     ports: ["127.0.0.1:${PORTA_TELA:-8090}:80"]
     environment:
