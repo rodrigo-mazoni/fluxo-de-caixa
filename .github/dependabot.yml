@@ -6,7 +6,7 @@ updates:
     groups:
       correcoes: { update-types: [minor, patch] }
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /infra/kafka]
     schedule: { interval: weekly }
     ignore:
       # Trocar a versão do Java é uma decisão do projeto, feita junto com java.version no pom.xml.
