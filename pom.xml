@@ -21,6 +21,9 @@
 
   <properties>
     <java.version>21</java.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <cobertura.linhas>0.90</cobertura.linhas>
+    <cobertura.ramos>0.75</cobertura.ramos>
     <archunit.version>1.5.1</archunit.version>
     <json-schema-validator.version>3.0.9</json-schema-validator.version>
   </properties>
@@ -115,6 +118,33 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+      <!-- Cobertura somada dos dois tipos de teste. Relatório: */target/site/jacoco/index.html -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>preparar</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>conferir</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal><goal>check</goal></goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <limits>
+                    <limit><counter>LINE</counter><minimum>${cobertura.linhas}</minimum></limit>
+                    <limit><counter>BRANCH</counter><minimum>${cobertura.ramos}</minimum></limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

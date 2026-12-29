@@ -1,6 +1,23 @@
 version: 2
 updates:
-  - { package-ecosystem: maven, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: docker, directory: /, schedule: { interval: weekly } }
-  - { package-ecosystem: docker-compose, directory: /, schedule: { interval: weekly } }
+  - package-ecosystem: maven
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      correcoes: { update-types: [minor, patch] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # Trocar a versão do Java é uma decisão do projeto, feita junto com java.version no pom.xml.
+      - { dependency-name: eclipse-temurin, update-types: [version-update:semver-major] }
+      - { dependency-name: maven }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      # Uma versão principal nova do PostgreSQL não abre os dados da anterior: exige migração.
+      - { dependency-name: postgres, update-types: [version-update:semver-major] }
+      # Precisa mudar junto com a versão instalada pelo teste da tela, no mesmo arquivo.
+      - { dependency-name: playwright }
   - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

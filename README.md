@@ -1,12 +1,16 @@
 # Fluxo de Caixa
 
 [![testes](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml/badge.svg)](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml)
+![Java 21](https://img.shields.io/badge/Java-21-437291)
+![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
+![Kafka 4.1](https://img.shields.io/badge/Kafka-4.1-231F20)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1)
 
 Controle de lançamentos (débitos e créditos) de um comerciante e relatório do saldo diário consolidado.
 
-O projeto roda inteiro na sua máquina, com Docker. Não depende de nenhuma nuvem nem de conta externa.
+São dois serviços independentes. O de **lançamentos** grava o fato financeiro; o de **consolidado** mantém o saldo por dia a partir dos eventos do primeiro. Eles só se comunicam pelo Kafka, então a queda do consolidado não afeta o registro de lançamentos.
 
-São dois serviços independentes. O de **lançamentos** grava o fato financeiro; o de **consolidado** mantém o saldo por dia a partir dos eventos do primeiro. Eles só se comunicam por eventos, então a queda do consolidado não afeta o registro de lançamentos.
+O projeto roda inteiro na sua máquina, com Docker, sem nuvem nem conta externa.
 
 ```mermaid
 flowchart LR
@@ -19,7 +23,9 @@ flowchart LR
     S --- DS[(PostgreSQL<br/>saldo por dia)]
 ```
 
-## Como cada requisito é atendido
+**Conteúdo:** [Requisitos atendidos](#requisitos-atendidos) · [Resultados medidos](#resultados-medidos) · [Rodar localmente](#rodar-localmente) · [API](#usar-a-api) · [Testes](#testes) · [Negócio](#negócio) · [Requisitos](#requisitos) · [Arquitetura](#arquitetura) · [Decisões](#decisões) · [Segurança](#segurança) · [Operação](#operação) · [Migração](#migração-de-um-legado) · [Custos](#custos) · [Evoluções](#evoluções) · [Código](#organização-do-código)
+
+## Requisitos atendidos
 
 | Requisito | Solução | Onde verificar |
 |---|---|---|
@@ -45,6 +51,17 @@ Onde está cada item pedido no enunciado:
 | Monitoramento e observabilidade | [Operação](#operação) |
 | Segurança para consumo dos serviços | [Segurança](#segurança) |
 | Evoluções futuras | [Evoluções](#evoluções) |
+
+## Resultados medidos
+
+Em um notebook, com o Docker limitado a 4 GB de memória:
+
+| Situação | Exigido | Medido | Como repetir |
+|---|---|---|---|
+| Consolidado sob 50 req/s, com uma de duas cópias derrubada no meio | Até 5% de perda | 0 falhas em 3.002 consultas; 95% em até 10 ms | `./scripts/escala.sh` |
+| Consolidado e o banco dele parados | Lançamentos no ar | Todos registrados; o saldo se corrigiu ao religar | `./scripts/demo.sh` |
+| Serviço de lançamentos religado com o Kafka parado | Lançamentos no ar | Registrando de novo em 12 s | `KafkaForaDoArIT` |
+| Soma dos lançamentos comparada ao saldo | Iguais | Sem divergência depois de todos os testes acima | `docker compose run --rm conciliacao` |
 
 ## Rodar localmente
 
@@ -118,7 +135,7 @@ curl -s "http://localhost:8082/api/v1/consolidados/2026-01-10" -H "Authorization
 | `GET /api/v1/consolidados/{data}` | Saldo de um dia |
 | `GET /api/v1/consolidados?inicio=&fim=` | Saldo por dia em um período de até 93 dias |
 
-Existe um segundo comerciante, `loja-b` (segredo `loja-b-segredo-local`), para conferir o isolamento. O contrato completo está em [openapi.yaml](contratos/openapi.yaml), e os testes de integração conferem cada resposta com ele.
+Todas as rotas exigem token. Existe um segundo comerciante, `loja-b` (segredo `loja-b-segredo-local`), para conferir o isolamento. O contrato completo está em [openapi.yaml](contratos/openapi.yaml), e os testes de integração conferem cada resposta com ele.
 
 Um erro diz o que corrigir:
 
@@ -141,7 +158,15 @@ docker compose run --rm conciliacao                        # confere os dois ban
 
 O teste da tela registra e estorna lançamentos na loja B. Não o rode se ela tiver dados reais: o livro não permite apagar.
 
-O GitHub roda tudo isso a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos.
+| Tipo | O que garante | Quantidade |
+|---|---|---:|
+| Unitários e de arquitetura | Regras de negócio, tradução do evento, respostas de erro e dependência entre camadas | 74 |
+| Integração | API, banco e Kafka reais, contratos, concorrência e queda do Kafka | 27 |
+| Tela | Login, registro, estorno, extrato, período e CSV em um navegador real | 15 |
+
+Os testes Java cobrem 94% das linhas de lançamentos e 96% das de consolidado. O build falha abaixo de 90% das linhas ou 75% dos desvios; o relatório fica em `*/target/site/jacoco/index.html`.
+
+O GitHub roda tudo a cada envio à `main` ([ci.yml](.github/workflows/ci.yml)), exceto a carga de 3 minutos, e também analisa o código com o CodeQL.
 
 ## Negócio
 
@@ -175,16 +200,34 @@ As metas de latência e atualidade são propostas nossas.
 
 ## Arquitetura
 
-O registro é **uma** transação local, que grava o lançamento e o evento (outbox). A publicação no Kafka acontece depois, fora da requisição. O consolidado marca cada evento na mesma transação da soma, então repetição não duplica e a ordem não importa.
+```mermaid
+sequenceDiagram
+    actor C as Comerciante
+    participant L as Lançamentos
+    participant DL as Banco de lançamentos
+    participant K as Kafka
+    participant S as Consolidado
+    participant DS as Banco do consolidado
+    C->>L: registra um lançamento
+    L->>DL: lançamento + evento (uma transação)
+    L-->>C: 201 Criado
+    Note over L,K: a partir daqui, fora da requisição
+    L->>DL: lê eventos pendentes
+    L->>K: publica
+    K-->>L: confirma
+    L->>DL: marca como publicado
+    K->>S: entrega o evento
+    S->>DS: marca o evento + soma no dia (uma transação)
+```
+
+O cliente recebe a resposta assim que o lançamento está gravado, sem esperar o Kafka nem o consolidado. Se o Kafka entregar um evento duas vezes, a marca impede a soma dupla; como somar não depende da ordem, a sequência dos eventos também não importa.
 
 | Falha | Lançamentos | Consolidado |
 |---|---|---|
 | Consolidado fora | Normal | Ao voltar, consome o que ficou no Kafka |
-| Kafka fora | Normal; eventos esperam na outbox | Responde com o último saldo |
+| Kafka fora | Normal, inclusive se for religado durante a queda; eventos esperam na outbox | Responde com o último saldo |
 | Banco de lançamentos fora | 503; repetir é seguro pela chave de idempotência | Responde com o último saldo |
 | Evento fora do contrato | Normal | Vai para uma fila separada (DLQ), com alerta |
-
-**Escala medida** em um notebook, com duas cópias do consolidado e uma delas morta no meio da carga: a 50 req/s, 3.000 de 3.000 consultas atendidas, 95% em até 11 ms.
 
 **Produção de referência** (desenho, não implantado):
 
@@ -243,13 +286,21 @@ O enunciado não cita um legado. Se houver, a troca é gradual, e cada etapa pod
 - **Isolamento:** o comerciante vem do token, nunca da URL ou do corpo. Dado alheio retorna 404.
 - **Livro imutável:** não há rota de alteração, e um gatilho no banco bloqueia UPDATE e DELETE.
 - **Dados pessoais:** a descrição não vai para o evento nem para o log.
+- **Contêineres:** os serviços Java rodam sem usuário root, com disco somente leitura e sem permissões especiais do sistema.
 - **Só para uso local:** as portas escutam em `127.0.0.1`, sem TLS e com senhas de demonstração. Troque isso antes de expor na rede.
 
 ## Operação
 
 - **Observabilidade:** métricas, painel com as metas, [alertas](infra/prometheus/alertas.yml), logs em JSON e um rastro único do registro até o saldo.
 - **Backup:** `./scripts/backup.sh /d/minha-pasta` copia os lançamentos; guarde em outro disco. Para voltar: `./scripts/restaurar.sh arquivo.dump --substituir`. O saldo é refeito a partir deles.
-- **Saldo errado:** rode a conciliação para achar a causa e depois `./scripts/reconstruir.sh`.
+
+| Sintoma | O que fazer |
+|---|---|
+| Porta ocupada ao subir | Definir outra no `.env` ([portas](#rodar-localmente)) |
+| Um serviço não fica saudável | `docker compose ps` mostra qual; `docker compose logs --tail 100 NOME` mostra o motivo |
+| Contêiner encerrado com código 137 | Falta memória: reservar ao menos 3 GB ao Docker |
+| Saldo não acompanha os lançamentos | Ver `docker compose logs kafka consolidado`; os eventos esperam e entram ao normalizar |
+| Saldo diferente da soma | `docker compose run --rm conciliacao` mostra o dia; `./scripts/reconstruir.sh` refaz o saldo |
 
 ## Custos
 

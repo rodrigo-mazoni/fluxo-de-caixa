@@ -6,6 +6,16 @@ name: fluxo-de-caixa
 x-padrao: &padrao
   # Religa após uma falha, mas não sobe sozinho quando o Docker inicia.
   restart: on-failure:5
+  # Nenhum processo ganha mais privilégios do que tinha ao iniciar.
+  security_opt: ["no-new-privileges:true"]
+
+# Os serviços Java não gravam em disco nem precisam de permissão especial do sistema.
+x-servico: &servico
+  <<: *padrao
+  mem_limit: 512m
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
 
 services:
   db-lancamentos:
@@ -85,8 +95,7 @@ services:
       retries: 12
 
   lancamentos:
-    <<: *padrao
-    mem_limit: 512m
+    <<: *servico
     build: { context: ., args: { SERVICO: lancamentos-service } }
     environment:
       DB_URL: jdbc:postgresql://db-lancamentos:5432/lancamentos
@@ -106,8 +115,7 @@ services:
       kafka: { condition: service_healthy }
 
   consolidado:
-    <<: *padrao
-    mem_limit: 512m
+    <<: *servico
     build: { context: ., args: { SERVICO: consolidado-service } }
     environment:
       DB_URL: jdbc:postgresql://db-consolidado:5432/consolidado
