@@ -3,7 +3,7 @@
 [![testes](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml/badge.svg)](https://github.com/rodrigo-mazoni/fluxo-de-caixa/actions/workflows/ci.yml)
 ![Java 21](https://img.shields.io/badge/Java-21-437291)
 ![Spring Boot 4.2](https://img.shields.io/badge/Spring_Boot-4.2-6DB33F)
-![Kafka 4.1](https://img.shields.io/badge/Kafka-4.1-231F20)
+![Kafka 4.4](https://img.shields.io/badge/Kafka-4.4-231F20)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1)
 
 Controle de lançamentos (débitos e créditos) de um comerciante e relatório do saldo diário consolidado.
